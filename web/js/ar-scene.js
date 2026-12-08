@@ -351,10 +351,11 @@ export class ARExperience {
     });
 
     try {
-      const [bogota, mexico, palm, torii, shiba, rio, plane] = await Promise.all([
-        this._loadGlb("./models/bogota.glb"),
+      const [toucan, coffee, mexico, cameraModel, torii, shiba, rio, plane] = await Promise.all([
+        this._loadGlb("./models/bogota_toucan.glb"),
+        this._loadGlb("./models/bogota_coffee.glb"),
         this._loadGlb("./models/mexico.glb"),
-        this._loadGlb("./models/hollywood.glb"),
+        this._loadGlb("./models/hollywood_camera.glb"),
         this._loadGlb("./models/tokio_torii.glb"),
         this._loadGlb("./models/tokio_shiba.glb"),
         this._loadGlb("./models/rio.glb"),
@@ -363,11 +364,18 @@ export class ARExperience {
 
       if (!this.running) return;
 
-      // 1. Bogotá — Catedral de Monserrate de pie (+Y)
-      const mBogota = this._normalizeModel(bogota, 0.145);
-      mBogota.rotation.y = 0.25;
-      this._registerClickable(mBogota, "selectStop", "bogota");
-      anchors.bogota.add(mBogota);
+      // 1. Bogotá — Tucán colombiano + taza de café de pie (+Y)
+      const mToucan = this._normalizeModel(toucan, 0.145);
+      mToucan.position.set(-0.01, 0, 0);
+      mToucan.rotation.y = 0.45;
+      this._registerClickable(mToucan, "selectStop", "bogota");
+      anchors.bogota.add(mToucan);
+
+      const mCoffee = this._normalizeModel(coffee, 0.068);
+      mCoffee.position.set(0.036, 0, 0.02);
+      mCoffee.rotation.y = -0.3;
+      this._registerClickable(mCoffee, "selectStop", "bogota");
+      anchors.bogota.add(mCoffee);
 
       // 2. México — Pirámide Maya escalonada de pie (+Y)
       const mMexico = this._normalizeModel(mexico, 0.165);
@@ -375,19 +383,16 @@ export class ARExperience {
       this._registerClickable(mMexico, "selectStop", "mexico");
       anchors.mexico.add(mMexico);
 
-      // 3. Los Ángeles — 3 palmeras reales escalonadas de pie (+Y)
-      [
-        { s: 0.155, dx: 0.0, dz: 0.0, ry: 0.2 },
-        { s: 0.12, dx: -0.026, dz: 0.014, ry: 1.5 },
-        { s: 0.105, dx: 0.028, dz: -0.01, ry: -1.1 }
-      ].forEach((p) => {
-        const clone = palm.clone();
-        const mPalm = this._normalizeModel(clone, p.s);
-        mPalm.position.set(p.dx, 0, p.dz);
-        mPalm.rotation.y = p.ry;
-        this._registerClickable(mPalm, "selectStop", "hollywood");
-        anchors.hollywood.add(mPalm);
-      });
+      // 3. Los Ángeles — Letrero HOLLYWOOD sobre colina + cámara clásica de cine de pie (+Y)
+      const mHollywoodSign = this._buildHollywoodSign();
+      this._registerClickable(mHollywoodSign, "selectStop", "hollywood");
+      anchors.hollywood.add(mHollywoodSign);
+
+      const mCamera = this._normalizeModel(cameraModel, 0.055);
+      mCamera.position.set(0.042, 0, 0.034);
+      mCamera.rotation.y = -0.55;
+      this._registerClickable(mCamera, "selectStop", "hollywood");
+      anchors.hollywood.add(mCamera);
 
       // 4. Tokio — Puerta Torii + Shiba Inu (Hachiko) al lado de pie (+Y)
       const mTorii = this._normalizeModel(torii, 0.165);
@@ -401,9 +406,9 @@ export class ARExperience {
       this._registerClickable(mShiba, "selectStop", "tokio");
       anchors.tokio.add(mShiba);
 
-      // 5. Río de Janeiro — Pan de Azúcar / Cristo Redentor de pie (+Y)
-      const mRio = this._normalizeModel(rio, 0.17);
-      mRio.rotation.y = -0.25;
+      // 5. Río de Janeiro — Pan de Azúcar / Cristo Redentor mirando al frente (+Z)
+      const mRio = this._normalizeModel(rio, 0.21);
+      mRio.rotation.y = Math.PI - 0.25;
       this._registerClickable(mRio, "selectStop", "rio");
       anchors.rio.add(mRio);
 
@@ -418,6 +423,55 @@ export class ARExperience {
     } catch (err) {
       console.error("Error cargando modelos GLB:", err);
     }
+  }
+
+  _buildHollywoodSign() {
+    const signGroup = new THREE.Group();
+
+    // Colina suave de base
+    const hillGeo = new THREE.SphereGeometry(0.065, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    hillGeo.scale(1.3, 0.65, 0.85);
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x6c6e58, roughness: 0.92, metalness: 0.02 });
+    const hill = new THREE.Mesh(hillGeo, hillMat);
+    hill.position.set(-0.008, 0, -0.012);
+    signGroup.add(hill);
+
+    // Postes metálicos detrás del letrero
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x3a3936, roughness: 0.6, metalness: 0.35 });
+    const postGeo = new THREE.CylinderGeometry(0.0018, 0.0018, 0.060, 8);
+    [-0.056, -0.028, 0, 0.028, 0.056].forEach((px) => {
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(px - 0.012, 0.050, -0.016);
+      signGroup.add(post);
+    });
+
+    // Placa tipográfica HOLLYWOOD de alto contraste mirando hacia +Z
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 128;
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, 512, 128);
+    ctx.font = "900 66px 'Arial Black', Impact, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "rgba(18, 17, 16, 0.65)";
+    ctx.strokeText("HOLLYWOOD", 256, 66);
+    ctx.fillStyle = "#FAF8F3";
+    ctx.fillText("HOLLYWOOD", 256, 66);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const faceMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+    const backMat = new THREE.MeshStandardMaterial({ color: 0x2c2b28, transparent: true, opacity: 0.0 });
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.038, 0.006), [
+      backMat, backMat, backMat, backMat, faceMat, backMat
+    ]);
+    panel.position.set(-0.012, 0.076, -0.010);
+    signGroup.add(panel);
+
+    return signGroup;
   }
 
   _buildBeacons(root) {

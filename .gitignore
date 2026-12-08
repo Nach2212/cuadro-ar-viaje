@@ -1,0 +1,6 @@
+artwork/
+dev-server.py
+_gh_pages/
+__pycache__/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generador de target.mind — Cuadro AR</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "mind-ar-image": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js"
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #faf7f2;
+      color: #1d2d44;
+      margin: 0;
+      padding: 32px 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .box {
+      width: 100%;
+      max-width: 560px;
+      background: #fff;
+      border: 1px solid rgba(29, 45, 68, 0.14);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 44px -16px rgba(29, 45, 68, 0.16);
+    }
+    h1 { font-family: Georgia, serif; font-size: 22px; margin: 0 0 8px; }
+    p { font-size: 14px; color: #4a5d75; line-height: 1.5; }
+    img { width: 100%; border-radius: 8px; border: 1px solid rgba(29, 45, 68, 0.12); margin: 14px 0; }
+    .bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #f2ece1;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 14px 0;
+    }
+    .bar-fill {
+      width: 0%;
+      height: 100%;
+      background: #c25947;
+      transition: width 0.15s ease;
+    }
+    button {
+      width: 100%;
+      padding: 13px 18px;
+      border: none;
+      border-radius: 999px;
+      background: #c25947;
+      color: #faf7f2;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .status { font-size: 13px; margin-top: 10px; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Compilar cuadro para AR (target.mind)</h1>
+    <p>
+      Este asistente entrena el motor MindAR con tu cuadro definitivo (<code>./assets/target-cuadro.jpg</code>) y descarga el archivo <strong>target.mind</strong>. Luego solo muévelo a la carpeta <code>web/assets/target.mind</code>.
+    </p>
+    <img id="previewImg" src="./assets/target-cuadro.jpg" alt="Cuadro definitivo" />
+    <div class="bar-bg"><div id="barFill" class="bar-fill"></div></div>
+    <button id="btnCompile">Generar y descargar target.mind</button>
+    <div id="statusText" class="status">Listo para compilar.</div>
+  </div>
+
+  <script type="module">
+    import { Compiler } from "mind-ar-image";
+
+    const btn = document.getElementById("btnCompile");
+    const bar = document.getElementById("barFill");
+    const status = document.getElementById("statusText");
+    const imgEl = document.getElementById("previewImg");
+
+    btn.addEventListener("click", async () => {
+      try {
+        btn.disabled = true;
+        status.textContent = "Cargando imagen y extrayendo puntos de referencia…";
+
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = imgEl.src;
+        await new Promise((res, rej) => {
+          img.onload = res;
+          img.onerror = rej;
+        });
+
+        const compiler = new Compiler();
+        await compiler.compileImageTargets([img], (progress) => {
+          const pct = Math.round(progress);
+          bar.style.width = pct + "%";
+          status.textContent = `Compilando target AR: ${pct}%`;
+        });
+
+        const exportedBuffer = await compiler.exportData();
+        const res = await fetch("./api/save-target", {
+          method: "POST",
+          body: exportedBuffer
+        });
+
+        if (res.ok) {
+          bar.style.width = "100%";
+          status.textContent = "¡Guardado automáticamente en web/assets/target.mind!";
+        } else {
+          const blob = new Blob([exportedBuffer], { type: "application/octet-stream" });
+          const url = URL.createObjectURL(blob);
+
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "target.mind";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+          bar.style.width = "100%";
+          status.textContent = "¡Listo! Guarda el archivo descargado en web/assets/target.mind.";
+        }
+      } catch (err) {
+        console.error(err);
+        status.textContent = "Error al compilar. Abre esta página usando un servidor local (ej. npx serve web).";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

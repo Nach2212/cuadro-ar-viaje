@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estudio de Fotos y Carta — Cuadro AR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #faf7f2;
+      --paper-warm: #f3ede2;
+      --ink: #1d2d44;
+      --ink-soft: #5b697d;
+      --terracotta: #b84a39;
+      --hairline: rgba(29, 45, 68, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .serif { font-family: "Cormorant Garamond", Georgia, serif; }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(250, 247, 242, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--hairline);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand h1 { margin: 0; font-size: 24px; font-weight: 500; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--ink-soft); }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .btn {
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: #fff;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .layout {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 24px;
+    }
+    @media (max-width: 780px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .nav-item {
+      text-align: left;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .nav-item.active {
+      background: #fff;
+      color: var(--ink);
+      border-color: var(--hairline);
+      font-weight: 600;
+    }
+    .panel {
+      background: #fff;
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 22px;
+    }
+    .panel h2 { margin: 0 0 6px; font-size: 26px; font-weight: 500; }
+    .panel-sub { margin: 0 0 18px; font-size: 13px; color: var(--ink-soft); }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--ink-soft);
+      margin-bottom: 5px;
+    }
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+    }
+    textarea { min-height: 82px; resize: vertical; }
+    .sub-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .sub-tab {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: var(--paper);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .sub-tab.active {
+      background: var(--terracotta);
+      color: var(--paper);
+      border-color: var(--terracotta);
+    }
+    .dropzone {
+      border: 1.5px dashed rgba(29, 45, 68, 0.28);
+      border-radius: 8px;
+      background: var(--paper);
+      padding: 26px 16px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 18px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .dropzone.dragover {
+      border-color: var(--terracotta);
+      background: rgba(184, 74, 57, 0.06);
+    }
+    .dropzone strong { display: block; font-size: 13px; margin-bottom: 4px; }
+    .dropzone span { font-size: 12px; color: var(--ink-soft); }
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .photo-card {
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 10px;
+      background: var(--paper);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .photo-card img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 3px;
+      background: var(--paper-warm);
+    }
+    .photo-card .del-btn {
+      align-self: flex-end;
+      font-size: 11px;
+      color: var(--terracotta);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .save-status { font-size: 12px; color: var(--terracotta); font-weight: 500; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1 class="serif">Estudio de Fotos y Carta</h1>
+      <p>Arrastra tus fotos reales y edita la dedicatoria sin tocar código</p>
+    </div>
+    <div class="header-actions">
+      <span id="saveStatus" class="save-status"></span>
+      <button id="btnSaveAll" class="btn primary">Guardar cambios</button>
+      <a href="./index.html" class="btn">Abrir Web AR →</a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebarNav"></aside>
+    <main class="panel" id="editorPanel"></main>
+  </div>
+
+  <input type="file" id="filePicker" accept="image/*" multiple style="display:none" />
+
+  <script type="module">
+    import { JOURNEY_DATA } from "./js/memories.js";
+
+    const data = structuredClone(JOURNEY_DATA);
+    let activeTab = "meta"; // "meta" | stop.id
+    let activeSubIdx = 0;
+
+    const sidebarNav = document.getElementById("sidebarNav");
+    const editorPanel = document.getElementById("editorPanel");
+    const filePicker = document.getElementById("filePicker");
+    const saveStatus = document.getElementById("saveStatus");
+
+    function renderSidebar() {
+      sidebarNav.innerHTML = "";
+      const items = [
+        { id: "meta", label: "Portada y Carta de Navidad" },
+        ...data.stops.map((s) => ({ id: s.id, label: `${s.number}. ${s.city}` }))
+      ];
+      items.forEach((it) => {
+        const btn = document.createElement("button");
+        btn.className = `nav-item ${activeTab === it.id ? "active" : ""}`;
+        btn.textContent = it.label;
+        btn.onclick = () => {
+          activeTab = it.id;
+          activeSubIdx = 0;
+          renderSidebar();
+          renderPanel();
+        };
+        sidebarNav.appendChild(btn);
+      });
+    }
+
+    async function resizeImageToJpeg(file, maxWidth = 1600) {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, maxWidth / bitmap.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.86));
+    }
+
+    async function handleFiles(files, folder, targetPhotos) {
+      if (!files.length) return;
+      saveStatus.textContent = "Optimizando y subiendo fotos…";
+      for (const file of files) {
+        if (!file.type.startsWith("image/")) continue;
+        const blob = await resizeImageToJpeg(file);
+        const safeName = `${Date.now()}-${file.name.replace(/\.[^.]+$/, "")}.jpg`;
+        const res = await fetch(
+          `./api/upload-photo?folder=${encodeURIComponent(folder)}&filename=${encodeURIComponent(safeName)}`,
+          { method: "POST", body: blob }
+        );
+        if (res.ok) {
+          const json = await res.json();
+          targetPhotos.push({
+            src: json.src,
+            caption: "",
+            date: ""
+          });
+        }
+      }
+      saveStatus.textContent = "Fotos subidas. Haz clic en Guardar cambios.";
+      renderPanel();
+    }
+
+    function renderMetaPanel() {
+      editorPanel.innerHTML = `
+        <h2 class="serif">Portada y Carta de Navidad</h2>
+        <p class="panel-sub">Textos de bienvenida y la carta que se abre al tocar el avión.</p>
+        <div class="field">
+          <label>Título principal</label>
+          <input type="text" id="metaTitle" value="${data.meta.title}" />
+        </div>
+        <div class="field">
+          <label>Subtítulo de ruta</label>
+          <input type="text" id="metaSub" value="${data.meta.subtitle}" />
+        </div>
+        <div class="field">
+          <label>Mensaje de bienvenida</label>
+          <textarea id="metaWelcome">${data.meta.welcomeMessage}</textarea>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--hairline);margin:20px 0;" />
+        <div class="field">
+          <label>Título de la carta de Navidad</label>
+          <input type="text" id="letterTitle" value="${data.christmasLetter.title}" />
+        </div>
+        <div class="field">
+          <label>Párrafos de la carta (separados por línea en blanco)</label>
+          <textarea id="letterBody" style="min-height:150px;">${data.christmasLetter.paragraphs.join("\n\n")}</textarea>
+        </div>
+        <div class="field">
+          <label>Firma</label>
+          <input type="text" id="letterSign" value="${data.christmasLetter.signature}" />
+        </div>
+      `;
+
+      document.getElementById("metaTitle").oninput = (e) => (data.meta.title = e.target.value);
+      document.getElementById("metaSub").oninput = (e) => (data.meta.subtitle = e.target.value);
+      document.getElementById("metaWelcome").oninput = (e) => (data.meta.welcomeMessage = e.target.value);
+      document.getElementById("letterTitle").oninput = (e) => (data.christmasLetter.title = e.target.value);
+      document.getElementById("letterBody").oninput = (e) => {
+        data.christmasLetter.paragraphs = e.target.value.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+      };
+      document.getElementById("letterSign").oninput = (e) => (data.christmasLetter.signature = e.target.value);
+    }
+
+    function renderStopPanel(stop) {
+      const hasSubs = Boolean(stop.subChapters?.length);
+      const activeSub = hasSubs ? stop.subChapters[activeSubIdx] : null;
+      const targetPhotos = hasSubs ? activeSub.photos : stop.photos;
+      const folder = hasSubs ? `tokio/${activeSub.id}` : stop.id;
+
+      editorPanel.innerHTML = `
+        <h2 class="serif">${stop.city}, ${stop.country}</h2>
+        <p class="panel-sub">${stop.badge}</p>
+        <div class="field">
+          <label>Descripción de la parada</label>
+          <textarea id="stopSummary">${stop.summary}</textarea>
+        </div>
+        ${hasSubs ? `<div class="sub-tabs" id="subTabs"></div>` : ""}
+        <div class="dropzone" id="dropzone">
+          <strong>Arrastra aquí tus fotos de ${hasSubs ? activeSub.title : stop.city}</strong>
+          <span>o haz clic para seleccionarlas desde tu computador (se optimizan automáticamente)</span>
+        </div>
+        <div class="photo-grid" id="photoGrid"></div>
+      `;
+
+      document.getElementById("stopSummary").oninput = (e) => (stop.summary = e.target.value);
+
+      if (hasSubs) {
+        const subTabs = document.getElementById("subTabs");
+        stop.subChapters.forEach((sub, idx) => {
+          const btn = document.createElement("button");
+          btn.className = `sub-tab ${idx === activeSubIdx ? "active" : ""}`;
+          btn.textContent = sub.label;
+          btn.onclick = () => {
+            activeSubIdx = idx;
+            renderPanel();
+          };
+          subTabs.appendChild(btn);
+        });
+      }
+
+      const dropzone = document.getElementById("dropzone");
+      dropzone.onclick = () => {
+        filePicker.onchange = (e) => handleFiles(Array.from(e.target.files), folder, targetPhotos);
+        filePicker.click();
+      };
+      dropzone.ondragover = (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      };
+      dropzone.ondragleave = () => dropzone.classList.remove("dragover");
+      dropzone.ondrop = (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+        handleFiles(Array.from(e.dataTransfer.files), folder, targetPhotos);
+      };
+
+      const grid = document.getElementById("photoGrid");
+      targetPhotos.forEach((p, idx) => {
+        const card = document.createElement("div");
+        card.className = "photo-card";
+        card.innerHTML = `
+          <img src="${p.src}" onerror="this.style.opacity=0.35" alt="" />
+          <input type="text" placeholder="Descripción..." value="${p.caption || ""}" class="cap-in" />
+          <input type="text" placeholder="Fecha o lugar..." value="${p.date || ""}" class="date-in" />
+          <button class="del-btn">Quitar de la lista</button>
+        `;
+        card.querySelector(".cap-in").oninput = (e) => (p.caption = e.target.value);
+        card.querySelector(".date-in").oninput = (e) => (p.date = e.target.value);
+        card.querySelector(".del-btn").onclick = () => {
+          targetPhotos.splice(idx, 1);
+          renderPanel();
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    function renderPanel() {
+      if (activeTab === "meta") {
+        renderMetaPanel();
+      } else {
+        const stop = data.stops.find((s) => s.id === activeTab);
+        if (stop) renderStopPanel(stop);
+      }
+    }
+
+    document.getElementById("btnSaveAll").onclick = async () => {
+      saveStatus.textContent = "Guardando…";
+      const res = await fetch("./api/save-memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+      saveStatus.textContent = res.ok
+        ? "Cambios guardados en memories.js"
+        : "Error al guardar.";
+    };
+
+    renderSidebar();
+    renderPanel();
+  </script>
+</body>
+</html>

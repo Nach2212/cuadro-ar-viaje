@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#FAF7F2" />
+  <title>Nuestro Viaje — Cuadro AR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "mind-ar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 1. Portada Editorial Kinfolk -->
+  <main id="welcomeScreen" class="welcome-screen">
+    <div class="welcome-card">
+      <div class="welcome-frame">
+        <img src="./assets/target-cuadro.jpg" alt="Cuadro de nuestro viaje" />
+      </div>
+      <div class="welcome-edition">40 × 30 CM · EDICIÓN ÚNICA</div>
+      <div class="welcome-kicker" id="welcomeSubtitle">Bogotá · México · Hollywood · Tokio · Río</div>
+      <h1 class="welcome-title serif" id="welcomeTitle">Un viaje para volver siempre</h1>
+      <p class="welcome-sub" id="welcomeText">
+        Acerca la cámara al cuadro para despertar los recuerdos de nuestro viaje, o explóralos directamente desde aquí.
+      </p>
+      <div class="welcome-actions">
+        <button id="btnStartAR" class="btn-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          Abrir cámara AR
+        </button>
+        <button id="btnStartGallery" class="btn-secondary">Previsualizar en 3D</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 2. HUD superior minimalista -->
+  <header id="hudTop" class="hud-top hidden">
+    <button id="btnBackHome" class="pill-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      Inicio
+    </button>
+    <div id="statusPill" class="status-pill">
+      <span id="statusDot" class="status-dot"></span>
+      <span id="statusText">Buscando cuadro…</span>
+    </div>
+    <div class="hud-right">
+      <button id="btnFlyRoute" class="pill-btn accent">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        Recorrer ruta
+      </button>
+      <div id="passportPill" class="status-pill passport">0 / 5 descubiertos</div>
+    </div>
+  </header>
+
+  <!-- 3. Vista Cámara AR -->
+  <section id="arView" class="ar-view hidden">
+    <div id="ar-container"></div>
+    <div id="scanGuide" class="scan-guide">
+      <div class="scan-box">
+        <span class="scan-corner tl"></span>
+        <span class="scan-corner tr"></span>
+        <span class="scan-corner bl"></span>
+        <span class="scan-corner br"></span>
+        <span class="scan-label">Enfoca el cuadro completo</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Vista Diorama 3D (Previsualización sin cámara) -->
+  <section id="galleryView" class="gallery-view hidden">
+    <div id="passportToast" class="passport-toast hidden">
+      Has recorrido las 5 paradas — toca el avión para abrir tu carta de Navidad
+    </div>
+    <div class="gallery-stage">
+      <div id="galleryCanvas" class="gallery-canvas">
+        <img src="./assets/target-cuadro.jpg" alt="Cuadro interactivo del viaje" />
+        <div id="galleryFlightLayer" class="layer-z20"></div>
+        <div id="galleryEffectsLayer" class="layer-z26"></div>
+        <div id="galleryHotspots" class="layer-z32"></div>
+        <div id="galleryPostcards" class="layer-z48"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Índice editorial inferior -->
+  <nav id="quickStrip" class="quick-strip hidden" aria-label="Paradas del viaje"></nav>
+
+  <!-- 5. Visor Editorial de Galería -->
+  <div id="memoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card gallery-modal">
+      <div class="modal-header">
+        <div>
+          <div id="modalBadge" class="modal-badge"></div>
+          <h2 id="modalTitle" class="modal-title serif"></h2>
+        </div>
+        <button id="btnCloseMemory" class="close-btn" aria-label="Cerrar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p id="modalSummary" class="modal-summary"></p>
+      <div id="tokyoSubPills" class="sub-tabs hidden"></div>
+
+      <div class="gallery-viewer">
+        <div class="viewer-media">
+          <img id="polaroidImg" src="" alt="Recuerdo del viaje" />
+          <button id="btnPrevPhoto" class="viewer-arrow left" aria-label="Foto anterior">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <button id="btnNextPhoto" class="viewer-arrow right" aria-label="Foto siguiente">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </div>
+        <div class="viewer-meta">
+          <div id="polaroidDate" class="viewer-date"></div>
+          <div id="photoCounter" class="viewer-counter">1 / 2</div>
+        </div>
+        <div id="polaroidCaption" class="viewer-caption serif"></div>
+        <div id="thumbStrip" class="thumb-strip"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Carta de Navidad (Papelería de doble filete) -->
+  <div id="letterModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card letter-modal">
+      <div class="modal-header">
+        <div>
+          <div class="modal-badge">Navidad · Dedicatoria</div>
+          <h2 id="letterTitle" class="modal-title serif">Feliz Navidad, Mamá</h2>
+        </div>
+        <button id="btnCloseLetter" class="close-btn" aria-label="Cerrar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="stationery-card">
+        <div class="stationery-inner">
+          <div id="letterHanko" class="hanko-seal" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="38" height="38">
+              <rect x="2" y="2" width="36" height="36" rx="4" fill="#B84A39"/>
+              <text x="20" y="27" text-anchor="middle" fill="#FAF7F2" font-family="Georgia, serif" font-size="20">愛</text>
+            </svg>
+          </div>
+          <div id="letterBody" class="letter-body"></div>
+          <div id="letterSignature" class="letter-sign serif"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Aviso si falta target.mind -->
+  <div id="missingTargetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-badge">Configuración AR</div>
+          <h2 class="modal-title serif">Falta compilar target.mind</h2>
+        </div>
+        <button id="btnCloseMissing" class="close-btn" aria-label="Cerrar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="modal-summary">
+        Abre <strong>compilar-target.html</strong> en el servidor local para generar <code>web/assets/target.mind</code>, o explora ahora mismo la previsualización 3D.
+      </p>
+      <button id="btnFallbackToGallery" class="btn-primary">Previsualizar en 3D</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

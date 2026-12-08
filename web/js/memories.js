@@ -1,13 +1,12 @@
 /**
- * Datos del viaje, coordenadas exactas sobre el cuadro 4:3 y recuerdos reales.
+ * Datos reales del viaje, coordenadas exactas sobre el cuadro 4:3 y archivo fotográfico.
  */
 
 export const JOURNEY_DATA = {
   meta: {
-    title: "Un viaje para volver siempre",
-    subtitle: "Bogotá · México · Hollywood · Tokio · Río · 2024",
-    welcomeMessage:
-      "Acerca la cámara al cuadro para despertar los recuerdos de nuestro viaje, o explóralos directamente desde aquí."
+    title: "Nuestro viaje",
+    year: "2024",
+    route: "Bogotá, Ciudad de México, Los Ángeles, Tokio y Río de Janeiro."
   },
 
   stops: [
@@ -16,28 +15,26 @@ export const JOURNEY_DATA = {
       number: 1,
       city: "Bogotá",
       country: "Colombia",
-      badge: "Parada 1 · Inicio",
+      dateRange: "15 feb 2024",
       u: 0.10,
       v: 0.50,
       arX: -0.40,
       arY: 0.00,
-      summary:
-        "El punto de partida entre montañas andinas, neblina y nuestras primeras fotos juntos antes de cruzar el continente.",
       photos: [
         {
           src: "./photos/bogota/fav.jpg",
-          caption: "Nuestro favorito en Bogotá para abrir la aventura.",
-          date: "15 Feb 2024 · Bogotá"
+          caption: "",
+          date: "15 feb 2024"
         },
         {
           src: "./photos/bogota/20240215_145907.jpg",
-          caption: "Recorriendo la ciudad en nuestra primera tarde.",
-          date: "15 Feb 2024 · Bogotá"
+          caption: "",
+          date: "15 feb 2024"
         },
         {
           src: "./photos/bogota/20240215_170453.jpg",
-          caption: "Atardecer andino antes de seguir rumbo al norte.",
-          date: "15 Feb 2024 · Bogotá"
+          caption: "",
+          date: "15 feb 2024"
         }
       ]
     },
@@ -46,59 +43,55 @@ export const JOURNEY_DATA = {
       number: 2,
       city: "Ciudad de México",
       country: "México",
-      badge: "Parada 2 · Pirámides",
+      dateRange: "16 feb 2024",
       u: 0.26,
       v: 0.53,
       arX: -0.24,
       arY: -0.02,
-      summary:
-        "Bajo el sol de Teotihuacán y recorriendo la Ciudad de México antes de volar hacia California.",
       photos: [
         {
           src: "./photos/mexico/fav.jpg",
-          caption: "Nuestra postal favorita frente a las pirámides.",
-          date: "16 Feb 2024 · México"
+          caption: "",
+          date: "16 feb 2024"
         },
         {
           src: "./photos/mexico/20240216_123509.jpg",
-          caption: "Caminando bajo el sol de Teotihuacán.",
-          date: "16 Feb 2024 · México"
+          caption: "",
+          date: "16 feb 2024"
         },
         {
           src: "./photos/mexico/20240216_142108.mp4",
           type: "video",
-          caption: "Video de recuerdo en nuestra visita a México.",
-          date: "16 Feb 2024 · México"
+          caption: "",
+          date: "16 feb 2024"
         }
       ]
     },
     {
       id: "hollywood",
       number: 3,
-      city: "Hollywood",
+      city: "Los Ángeles",
       country: "Estados Unidos",
-      badge: "Parada 3 · California",
+      dateRange: "18 feb 2024",
       u: 0.43,
       v: 0.47,
       arX: -0.07,
       arY: 0.02,
-      summary:
-        "Entre palmeras y atardeceres dorados en Los Ángeles, la última escala antes de cruzar el Pacífico.",
       photos: [
         {
           src: "./photos/hollywood/fav.jpg",
-          caption: "Nuestra foto favorita en Hollywood.",
-          date: "18 Feb 2024 · Los Ángeles"
+          caption: "",
+          date: "18 feb 2024"
         },
         {
           src: "./photos/hollywood/20240218_164154.jpg",
-          caption: "Paseo de tarde por Los Ángeles.",
-          date: "18 Feb 2024 · Los Ángeles"
+          caption: "",
+          date: "18 feb 2024"
         },
         {
           src: "./photos/hollywood/20240218_165436.jpg",
-          caption: "Últimos momentos en California rumbo a Japón.",
-          date: "18 Feb 2024 · Los Ángeles"
+          caption: "",
+          date: "18 feb 2024"
         }
       ]
     },
@@ -107,38 +100,36 @@ export const JOURNEY_DATA = {
       number: 4,
       city: "Tokio",
       country: "Japón",
-      badge: "Parada 4 · Japón",
+      dateRange: "20 — 28 feb 2024",
       u: 0.62,
       v: 0.52,
       arX: 0.12,
       arY: -0.015,
-      summary:
-        "El corazón del viaje: Hello Kitty, Naruto, el acuario, traje de samurái, Hachiko y días inolvidables en Tokio.",
       photos: [
         {
           src: "./photos/tokio/fav.jpg",
-          caption: "Nuestro recuerdo favorito en Japón.",
-          date: "Feb 2024 · Tokio"
+          caption: "",
+          date: "Feb 2024"
         },
         {
           src: "./photos/tokio/20240220_182843.jpg",
-          caption: "Luces de la tarde en Tokio.",
-          date: "20 Feb 2024 · Tokio"
+          caption: "",
+          date: "20 feb 2024"
         },
         {
           src: "./photos/tokio/20240228_155408.jpg",
-          caption: "Explorando la ciudad juntos.",
-          date: "28 Feb 2024 · Tokio"
+          caption: "",
+          date: "28 feb 2024"
         },
         {
           src: "./photos/tokio/IMG_5759.jpg",
-          caption: "Momento especial de nuestra ruta por Japón.",
-          date: "Feb 2024 · Tokio"
+          caption: "",
+          date: "Feb 2024"
         },
         {
           src: "./photos/tokio/IMG_6063.jpg",
-          caption: "Despidiendo nuestros días en Tokio.",
-          date: "Feb 2024 · Tokio"
+          caption: "",
+          date: "Feb 2024"
         }
       ]
     },
@@ -147,29 +138,27 @@ export const JOURNEY_DATA = {
       number: 5,
       city: "Río de Janeiro",
       country: "Brasil",
-      badge: "Parada 5 · Cierre",
+      dateRange: "3 mar 2024",
       u: 0.84,
       v: 0.53,
       arX: 0.34,
       arY: -0.02,
-      summary:
-        "El broche de oro frente a la bahía, el Pan de Azúcar y el Cristo Redentor para despedir la vuelta al mundo.",
       photos: [
         {
           src: "./photos/rio/fav.jpg",
-          caption: "Nuestra postal favorita cerrando el viaje en Río.",
-          date: "3 Mar 2024 · Río de Janeiro"
+          caption: "",
+          date: "3 mar 2024"
         },
         {
           src: "./photos/rio/20240303_120220.jpg",
-          caption: "Disfrutando de la vista y el calor de Brasil.",
-          date: "3 Mar 2024 · Río de Janeiro"
+          caption: "",
+          date: "3 mar 2024"
         },
         {
           src: "./photos/rio/20240303_120246.mp4",
           type: "video",
-          caption: "Video del último capítulo de nuestra vuelta al mundo.",
-          date: "3 Mar 2024 · Río de Janeiro"
+          caption: "",
+          date: "3 mar 2024"
         }
       ]
     }
@@ -185,9 +174,9 @@ export const JOURNEY_DATA = {
     title: "Feliz Navidad, Mamá",
     paragraphs: [
       "Quise regalarte este cuadro porque hay viajes que no caben en un álbum cerrado: merecen estar colgados todos los días en la pared.",
-      "Cada vez que acerques tu teléfono a la esquina del cuadro, vas a poder volver a recorrer nuestras paradas juntos, desde Bogotá hasta Río, pasando por esos días mágicos en Tokio.",
+      "Cada vez que acerques tu teléfono a la esquina del cuadro, vas a poder volver a recorrer nuestras paradas juntos, desde Bogotá hasta Río, pasando por esos días en Tokio.",
       "Gracias por ser mi mejor compañera de aventuras. ¡Feliz Navidad!"
     ],
-    signature: "Con todo mi amor, tu hijo"
+    signature: "Con todo mi cariño, tu hijo"
   }
 };

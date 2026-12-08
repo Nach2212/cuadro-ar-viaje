@@ -4,20 +4,17 @@ import { ARExperience } from "./ar-scene.js";
 let arExperience = null;
 let currentView = "landing"; // "landing" | "ar" | "sim" | "archive"
 
-// Estado del recorrido guiado en simulación AR
 let simTourRunning = false;
-let simTourPhase = "idle"; // "idle" | "dwell" | "glide" | "toPlane"
+let simTourPhase = "idle";
 let simTourIndex = 0;
 let simTourRaf = null;
 let simTourLastTime = 0;
 let simTourTimer = 0;
 let simActiveStopId = null;
 
-// Estado del lightbox pantalla completa
 let lbItems = [];
 let lbIndex = 0;
 
-// Elementos principales
 const landingView = document.getElementById("landingView");
 const arHud = document.getElementById("arHud");
 const arView = document.getElementById("arView");
@@ -27,29 +24,25 @@ const archiveView = document.getElementById("archiveView");
 const btnArTour = document.getElementById("btnArTour");
 const scanGuide = document.getElementById("scanGuide");
 
-// Simulación AR
 const simStage = document.getElementById("simStage");
 const simShowcase = document.getElementById("simShowcase");
 const simShowcaseImg = document.getElementById("simShowcaseImg");
-const simShowcaseDate = document.getElementById("simShowcaseDate");
-const simShowcaseTitle = document.getElementById("simShowcaseTitle");
+const simShowcaseMeta = document.getElementById("simShowcaseMeta");
 const simShowcaseAction = document.getElementById("simShowcaseAction");
 
-// Lightbox
 const lightboxModal = document.getElementById("lightboxModal");
 const lbImg = document.getElementById("lbImg");
 const lbVideo = document.getElementById("lbVideo");
-const lbCaption = document.getElementById("lbCaption");
 const lbDate = document.getElementById("lbDate");
 const lbCounter = document.getElementById("lbCounter");
 
-// Carta modal y aviso target
 const letterModal = document.getElementById("letterModal");
 const missingTargetModal = document.getElementById("missingTargetModal");
 
-function initEditorialTexts() {
+function initTexts() {
+  document.getElementById("welcomeYear").textContent = JOURNEY_DATA.meta.year;
   document.getElementById("welcomeTitle").textContent = JOURNEY_DATA.meta.title;
-  document.getElementById("welcomeSubtitle").textContent = JOURNEY_DATA.meta.subtitle;
+  document.getElementById("welcomeRoute").textContent = JOURNEY_DATA.meta.route;
 
   const letter = JOURNEY_DATA.christmasLetter;
   document.getElementById("archiveLetterTitle").textContent = letter.title;
@@ -68,30 +61,38 @@ function initEditorialTexts() {
   });
 }
 
-/* --- ARCHIVO DEL VIAJE (LOOKBOOK SEPARADO) --- */
+/* --- ARCHIVO FOTOGRÁFICO (A SANGRE, PROPORCIÓN REAL) --- */
 function buildArchiveLookbook() {
+  const nav = document.getElementById("archiveNav");
   const container = document.getElementById("archiveChapters");
+  nav.innerHTML = "";
   container.innerHTML = "";
 
   JOURNEY_DATA.stops.forEach((stop) => {
+    const link = document.createElement("a");
+    link.href = `#chapter-${stop.id}`;
+    link.textContent = stop.city;
+    link.onclick = (e) => {
+      e.preventDefault();
+      document.getElementById(`chapter-${stop.id}`)?.scrollIntoView({ behavior: "smooth" });
+    };
+    nav.appendChild(link);
+
     const chapter = document.createElement("article");
     chapter.className = "chapter";
-
+    chapter.id = `chapter-${stop.id}`;
     chapter.innerHTML = `
-      <div class="chapter-head">
-        <div>
-          <div class="chapter-kicker">0${stop.number} — ${stop.country}</div>
-          <h3 class="chapter-title serif">${stop.city}</h3>
-        </div>
-        <p class="chapter-summary">${stop.summary}</p>
+      <div class="chapter-header">
+        <h2 class="chapter-city serif">${stop.city}</h2>
+        <span class="chapter-date">${stop.dateRange}</span>
       </div>
-      <div class="chapter-grid"></div>
+      <div class="chapter-masonry"></div>
     `;
 
-    const grid = chapter.querySelector(".chapter-grid");
+    const masonry = chapter.querySelector(".chapter-masonry");
     stop.photos.forEach((item, idx) => {
-      const card = document.createElement("div");
-      card.className = `chapter-item ${idx === 0 ? "hero" : ""}`;
+      const wrap = document.createElement("div");
+      wrap.className = "chapter-media";
       const isVideo = item.type === "video" || item.src.toLowerCase().endsWith(".mp4");
 
       if (isVideo) {
@@ -100,31 +101,32 @@ function buildArchiveLookbook() {
         vid.controls = true;
         vid.playsInline = true;
         vid.preload = "metadata";
-        card.appendChild(vid);
+        wrap.appendChild(vid);
       } else {
         const img = document.createElement("img");
         img.src = item.src;
-        img.alt = item.caption || stop.city;
+        img.alt = stop.city;
         img.loading = "lazy";
         img.onclick = () => openLightbox(stop.photos, idx);
-        card.appendChild(img);
+        wrap.appendChild(img);
       }
-
-      const cap = document.createElement("div");
-      cap.className = "chapter-caption";
-      cap.innerHTML = `
-        <span class="chapter-caption-text serif">${item.caption || ""}</span>
-        <span class="chapter-caption-date">${item.date || ""}</span>
-      `;
-      card.appendChild(cap);
-      grid.appendChild(card);
+      masonry.appendChild(wrap);
     });
 
     container.appendChild(chapter);
   });
+
+  const letterLink = document.createElement("a");
+  letterLink.href = "#chapter-carta";
+  letterLink.textContent = "Carta";
+  letterLink.onclick = (e) => {
+    e.preventDefault();
+    document.getElementById("chapter-carta")?.scrollIntoView({ behavior: "smooth" });
+  };
+  nav.appendChild(letterLink);
 }
 
-/* --- SIMULACIÓN AR SOBRE OBSIDIANA --- */
+/* --- SIMULACIÓN AR EN PANTALLA --- */
 function buildSimScene() {
   const routeLayer = document.getElementById("simRouteLayer");
   const beaconsLayer = document.getElementById("simBeaconsLayer");
@@ -145,7 +147,7 @@ function buildSimScene() {
 
   routeLayer.innerHTML = `
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;overflow:visible;">
-      <path d="${d}" fill="none" stroke="#B5945B" stroke-width="0.35" opacity="0.65" />
+      <path d="${d}" fill="none" stroke="#A84A3A" stroke-width="0.32" opacity="0.55" />
     </svg>
     <div id="simTraveler" class="sim-traveler hidden"></div>
   `;
@@ -186,15 +188,14 @@ function openSimShowcase(stop) {
   const firstPhoto = stop.photos?.[0];
   simShowcaseImg.src = firstPhoto?.src || "";
   simShowcaseImg.alt = stop.city;
-  simShowcaseDate.textContent = (firstPhoto?.date || stop.country).toUpperCase();
-  simShowcaseTitle.textContent = `0${stop.number}  ${stop.city}`;
+  simShowcaseMeta.textContent = `${stop.city} · ${stop.dateRange}`;
+  simShowcaseAction.textContent = `Ver ${stop.photos.length} recuerdos →`;
 
   document.querySelectorAll(".sim-beacon[data-stop-id]").forEach((b) => {
     b.classList.toggle("active", b.dataset.stopId === stop.id);
   });
 
   simShowcase.classList.remove("hidden");
-  // Re-disparar animación elegante de vitrina
   simShowcase.style.animation = "none";
   void simShowcase.offsetWidth;
   simShowcase.style.animation = "";
@@ -253,10 +254,8 @@ function startSimTour() {
       const u = Math.min(simTourTimer / 1.15, 1);
       const e = u * u * (3 - 2 * u);
       const inv = 1 - e;
-      const x = inv * inv * p0.x + 2 * inv * e * mx + e * e * p1.x;
-      const y = inv * inv * p0.y + 2 * inv * e * my + e * e * p1.y;
-      traveler.style.left = `${x}%`;
-      traveler.style.top = `${y}%`;
+      traveler.style.left = `${inv * inv * p0.x + 2 * inv * e * mx + e * e * p1.x}%`;
+      traveler.style.top = `${inv * inv * p0.y + 2 * inv * e * my + e * e * p1.y}%`;
 
       if (u >= 1) {
         simTourIndex += 1;
@@ -272,10 +271,8 @@ function startSimTour() {
       const u = Math.min(simTourTimer / 1.2, 1);
       const e = u * u * (3 - 2 * u);
       const inv = 1 - e;
-      const x = inv * inv * p0.x + 2 * inv * e * mx + e * e * p1.x;
-      const y = inv * inv * p0.y + 2 * inv * e * my + e * e * p1.y;
-      traveler.style.left = `${x}%`;
-      traveler.style.top = `${y}%`;
+      traveler.style.left = `${inv * inv * p0.x + 2 * inv * e * mx + e * e * p1.x}%`;
+      traveler.style.top = `${inv * inv * p0.y + 2 * inv * e * my + e * e * p1.y}%`;
 
       if (u >= 1) {
         stopSimTour();
@@ -307,13 +304,13 @@ simArView.addEventListener("pointermove", (e) => {
   const rect = simArView.getBoundingClientRect();
   const nx = (e.clientX - rect.left) / rect.width - 0.5;
   const ny = (e.clientY - rect.top) / rect.height - 0.5;
-  simStage.style.transform = `rotateY(${(nx * 7).toFixed(2)}deg) rotateX(${(-ny * 7).toFixed(2)}deg)`;
+  simStage.style.transform = `rotateY(${(nx * 6).toFixed(2)}deg) rotateX(${(-ny * 6).toFixed(2)}deg)`;
 });
 simArView.addEventListener("pointerleave", () => {
   simStage.style.transform = "rotateY(0deg) rotateX(0deg)";
 });
 
-/* --- LIGHTBOX PANTALLA COMPLETA --- */
+/* --- LIGHTBOX --- */
 function stopLbVideo() {
   lbVideo.pause();
   lbVideo.removeAttribute("src");
@@ -335,10 +332,9 @@ function renderLightbox() {
     lbVideo.classList.add("hidden");
     lbImg.classList.remove("hidden");
     lbImg.src = item.src;
-    lbImg.alt = item.caption || "";
+    lbImg.alt = item.date || "";
   }
 
-  lbCaption.textContent = item.caption || "";
   lbDate.textContent = item.date || "";
   lbCounter.textContent = `${lbIndex + 1} / ${lbItems.length}`;
 }
@@ -356,7 +352,7 @@ function closeLightbox() {
   lightboxModal.classList.add("hidden");
 }
 
-/* --- NAVEGACIÓN ENTRE VISTAS --- */
+/* --- NAVEGACIÓN --- */
 function hideAllViews() {
   landingView.classList.add("hidden");
   arHud.classList.add("hidden");
@@ -507,7 +503,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") document.getElementById("btnNextPhoto").click();
 });
 
-// Inicializar
-initEditorialTexts();
+initTexts();
 buildArchiveLookbook();
 buildSimScene();

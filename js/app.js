@@ -1,0 +1,339 @@
+import { JOURNEY_DATA } from "./memories.js?v=6";
+import { ARExperience } from "./ar-scene.js?v=6";
+
+let arExperience = null;
+let currentView = "landing"; // "landing" | "ar" | "preview" | "archive"
+let heroTimer = null;
+let heroIdx = 0;
+
+let lbItems = [];
+let lbIndex = 0;
+let focusedStop = null;
+
+const landingView = document.getElementById("landingView");
+const arHud = document.getElementById("arHud");
+const arView = document.getElementById("arView");
+const archiveView = document.getElementById("archiveView");
+
+const heroPhoto = document.getElementById("heroPhoto");
+const btnArTour = document.getElementById("btnArTour");
+const scanGuide = document.getElementById("scanGuide");
+const arBottomHint = document.getElementById("arBottomHint");
+const arOrbitHint = document.getElementById("arOrbitHint");
+const arOpenAlbumBtn = document.getElementById("arOpenAlbumBtn");
+
+const lightboxModal = document.getElementById("lightboxModal");
+const lbImg = document.getElementById("lbImg");
+const lbVideo = document.getElementById("lbVideo");
+const lbDate = document.getElementById("lbDate");
+const lbCounter = document.getElementById("lbCounter");
+
+const letterModal = document.getElementById("letterModal");
+const missingTargetModal = document.getElementById("missingTargetModal");
+
+function initTexts() {
+  document.getElementById("welcomeRoute").textContent = JOURNEY_DATA.meta.route;
+
+  const letter = JOURNEY_DATA.christmasLetter;
+  document.getElementById("archiveLetterTitle").textContent = letter.title;
+  document.getElementById("archiveLetterSign").textContent = letter.signature;
+  document.getElementById("modalLetterTitle").textContent = letter.title;
+  document.getElementById("modalLetterSign").textContent = letter.signature;
+
+  ["archiveLetterBody", "modalLetterBody"].forEach((id) => {
+    const el = document.getElementById(id);
+    el.innerHTML = "";
+    letter.paragraphs.forEach((txt) => {
+      const p = document.createElement("p");
+      p.textContent = txt;
+      el.appendChild(p);
+    });
+  });
+}
+
+function startHeroRotation() {
+  if (heroTimer) clearInterval(heroTimer);
+  const favs = JOURNEY_DATA.stops.map((s) => s.photos?.[0]?.src).filter(Boolean);
+  if (favs.length <= 1) return;
+
+  // Empezar con Tokio (índice 3) y alternar suavemente las fotos reales del viaje
+  heroIdx = 3 % favs.length;
+  heroPhoto.src = favs[heroIdx];
+
+  heroTimer = setInterval(() => {
+    if (currentView !== "landing") return;
+    heroIdx = (heroIdx + 1) % favs.length;
+    heroPhoto.style.opacity = "0";
+    setTimeout(() => {
+      heroPhoto.src = favs[heroIdx];
+      heroPhoto.style.opacity = "1";
+    }, 350);
+  }, 4800);
+}
+
+/* --- ARCHIVO FOTOGRÁFICO MOBILE-FIRST --- */
+function buildArchiveLookbook() {
+  const nav = document.getElementById("archiveNav");
+  const container = document.getElementById("archiveChapters");
+  nav.innerHTML = "";
+  container.innerHTML = "";
+
+  JOURNEY_DATA.stops.forEach((stop) => {
+    const link = document.createElement("a");
+    link.href = `#chapter-${stop.id}`;
+    link.textContent = stop.city;
+    link.onclick = (e) => {
+      e.preventDefault();
+      document.getElementById(`chapter-${stop.id}`)?.scrollIntoView({ behavior: "smooth" });
+    };
+    nav.appendChild(link);
+
+    const chapter = document.createElement("article");
+    chapter.className = "chapter";
+    chapter.id = `chapter-${stop.id}`;
+    chapter.innerHTML = `
+      <div class="chapter-header">
+        <h2 class="chapter-city serif">${stop.city}</h2>
+        <span class="chapter-date">${stop.dateRange}</span>
+      </div>
+      <div class="chapter-masonry"></div>
+    `;
+
+    const masonry = chapter.querySelector(".chapter-masonry");
+    stop.photos.forEach((item, idx) => {
+      const wrap = document.createElement("div");
+      wrap.className = "chapter-media";
+      const isVideo = item.type === "video" || item.src.toLowerCase().endsWith(".mp4");
+
+      if (isVideo) {
+        const vid = document.createElement("video");
+        vid.src = item.src;
+        vid.controls = true;
+        vid.playsInline = true;
+        vid.preload = "metadata";
+        wrap.appendChild(vid);
+      } else {
+        const img = document.createElement("img");
+        img.src = item.src;
+        img.alt = stop.city;
+        img.loading = "lazy";
+        img.onclick = () => openLightbox(stop.photos, idx);
+        wrap.appendChild(img);
+      }
+      masonry.appendChild(wrap);
+    });
+
+    container.appendChild(chapter);
+  });
+
+  const letterLink = document.createElement("a");
+  letterLink.href = "#chapter-carta";
+  letterLink.textContent = "Carta";
+  letterLink.onclick = (e) => {
+    e.preventDefault();
+    document.getElementById("chapter-carta")?.scrollIntoView({ behavior: "smooth" });
+  };
+  nav.appendChild(letterLink);
+}
+
+/* --- LIGHTBOX --- */
+function stopLbVideo() {
+  lbVideo.pause();
+  lbVideo.removeAttribute("src");
+  lbVideo.load();
+}
+
+function renderLightbox() {
+  if (!lbItems.length) return;
+  const item = lbItems[lbIndex % lbItems.length];
+  const isVideo = item.type === "video" || item.src.toLowerCase().endsWith(".mp4");
+
+  stopLbVideo();
+
+  if (isVideo) {
+    lbImg.classList.add("hidden");
+    lbVideo.classList.remove("hidden");
+    lbVideo.src = item.src;
+  } else {
+    lbVideo.classList.add("hidden");
+    lbImg.classList.remove("hidden");
+    lbImg.src = item.src;
+    lbImg.alt = item.date || "";
+  }
+
+  lbDate.textContent = item.date || "";
+  lbCounter.textContent = `${lbIndex + 1} / ${lbItems.length}`;
+}
+
+function openLightbox(items, startIndex = 0) {
+  if (!items?.length) return;
+  lbItems = items;
+  lbIndex = startIndex;
+  renderLightbox();
+  lightboxModal.classList.remove("hidden");
+}
+
+function closeLightbox() {
+  stopLbVideo();
+  lightboxModal.classList.add("hidden");
+}
+
+function setTourButtonState(running) {
+  btnArTour.textContent = running ? "Detener" : "Recorrer";
+  btnArTour.classList.toggle("active", running);
+}
+
+function updateBottomBar(stop) {
+  focusedStop = stop;
+  if (stop) {
+    arBottomHint.classList.remove("hidden");
+    arOrbitHint.classList.add("hidden");
+    arOpenAlbumBtn.textContent = `Ver ${stop.photos.length} fotos de ${stop.city} →`;
+    arOpenAlbumBtn.classList.remove("hidden");
+  } else if (currentView === "preview") {
+    arBottomHint.classList.remove("hidden");
+    arOpenAlbumBtn.classList.add("hidden");
+    arOrbitHint.classList.remove("hidden");
+  } else {
+    arBottomHint.classList.add("hidden");
+  }
+}
+
+/* --- NAVEGACIÓN --- */
+function hideAllViews() {
+  landingView.classList.add("hidden");
+  arHud.classList.add("hidden");
+  arView.classList.add("hidden");
+  archiveView.classList.add("hidden");
+  scanGuide.classList.add("hidden");
+  arBottomHint.classList.add("hidden");
+  arExperience?.stop();
+  document.body.style.overflow = "";
+}
+
+function showLanding() {
+  hideAllViews();
+  currentView = "landing";
+  landingView.classList.remove("hidden");
+}
+
+function showArchive() {
+  hideAllViews();
+  currentView = "archive";
+  archiveView.classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function ensureARInstance() {
+  if (arExperience) return arExperience;
+  arExperience = new ARExperience({
+    container: document.getElementById("ar-container"),
+    journeyData: JOURNEY_DATA,
+    onOpenGallery: (stopId) => {
+      const stop = JOURNEY_DATA.stops.find((s) => s.id === stopId);
+      if (stop) openLightbox(stop.photos, 0);
+    },
+    onOpenLetter: () => letterModal.classList.remove("hidden"),
+    onShowcaseChange: (stop) => updateBottomBar(stop),
+    onTargetFound: () => scanGuide.classList.add("hidden"),
+    onTargetLost: () => scanGuide.classList.remove("hidden"),
+    onTourStateChange: (running) => setTourButtonState(running)
+  });
+  return arExperience;
+}
+
+async function startAR(mode) {
+  if (mode === "camera") {
+    try {
+      const check = await fetch("./assets/target.mind", { method: "HEAD" });
+      if (!check.ok) {
+        missingTargetModal.classList.remove("hidden");
+        return;
+      }
+    } catch {
+      missingTargetModal.classList.remove("hidden");
+      return;
+    }
+  }
+
+  hideAllViews();
+  currentView = mode; // "camera" | "preview"
+  document.body.style.overflow = "hidden";
+  arView.classList.remove("hidden");
+  arHud.classList.remove("hidden");
+  setTourButtonState(false);
+
+  if (mode === "camera") {
+    scanGuide.classList.remove("hidden");
+  } else {
+    updateBottomBar(null);
+  }
+
+  const engine = ensureARInstance();
+  try {
+    await engine.start(mode);
+  } catch (err) {
+    console.error("Error al iniciar escena AR:", err);
+    if (mode === "camera") {
+      await startAR("preview");
+    }
+  }
+}
+
+/* --- EVENTOS --- */
+document.getElementById("btnStartAR").onclick = () => startAR("camera");
+document.getElementById("btnStartSimAR").onclick = () => startAR("preview");
+document.getElementById("btnOpenArchive").onclick = showArchive;
+
+document.getElementById("btnArBack").onclick = showLanding;
+document.getElementById("btnArchiveBack").onclick = showLanding;
+document.getElementById("btnArchiveToAR").onclick = () => startAR("camera");
+
+btnArTour.onclick = () => {
+  arExperience?.toggleTour();
+};
+
+arOpenAlbumBtn.onclick = () => {
+  if (!focusedStop) return;
+  arExperience?.stopTour();
+  openLightbox(focusedStop.photos, 0);
+};
+
+document.getElementById("btnCloseLightbox").onclick = closeLightbox;
+document.getElementById("btnPrevPhoto").onclick = () => {
+  if (!lbItems.length) return;
+  lbIndex = (lbIndex - 1 + lbItems.length) % lbItems.length;
+  renderLightbox();
+};
+document.getElementById("btnNextPhoto").onclick = () => {
+  if (!lbItems.length) return;
+  lbIndex = (lbIndex + 1) % lbItems.length;
+  renderLightbox();
+};
+
+document.getElementById("btnCloseLetter").onclick = () => letterModal.classList.add("hidden");
+document.getElementById("btnCloseMissing").onclick = () => missingTargetModal.classList.add("hidden");
+document.getElementById("btnFallbackToSim").onclick = () => {
+  missingTargetModal.classList.add("hidden");
+  startAR("preview");
+};
+
+[lightboxModal, letterModal, missingTargetModal].forEach((overlay) => {
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) {
+      if (overlay === lightboxModal) stopLbVideo();
+      overlay.classList.add("hidden");
+    }
+  });
+});
+
+document.addEventListener("keydown", (e) => {
+  if (lightboxModal.classList.contains("hidden")) return;
+  if (e.key === "Escape") closeLightbox();
+  if (e.key === "ArrowLeft") document.getElementById("btnPrevPhoto").click();
+  if (e.key === "ArrowRight") document.getElementById("btnNextPhoto").click();
+});
+
+initTexts();
+startHeroRotation();
+buildArchiveLookbook();

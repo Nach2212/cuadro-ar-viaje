@@ -1,0 +1,180 @@
+/**
+ * Datos reales del viaje, coordenadas exactas sobre el cuadro 4:3 y archivo fotográfico.
+ */
+
+export const JOURNEY_DATA = {
+  meta: {
+    route: "Bogotá · Ciudad de México · Los Ángeles · Tokio · Río"
+  },
+
+  stops: [
+    {
+      id: "bogota",
+      number: 1,
+      city: "Bogotá",
+      country: "Colombia",
+      dateRange: "15 feb 2024",
+      u: 0.10,
+      v: 0.50,
+      arX: -0.40,
+      arY: 0.00,
+      photos: [
+        {
+          src: "./photos/bogota/fav.jpg",
+          caption: "",
+          date: "15 feb 2024"
+        },
+        {
+          src: "./photos/bogota/20240215_145907.jpg",
+          caption: "",
+          date: "15 feb 2024"
+        },
+        {
+          src: "./photos/bogota/20240215_170453.jpg",
+          caption: "",
+          date: "15 feb 2024"
+        }
+      ]
+    },
+    {
+      id: "mexico",
+      number: 2,
+      city: "Ciudad de México",
+      country: "México",
+      dateRange: "16 feb 2024",
+      u: 0.26,
+      v: 0.53,
+      arX: -0.24,
+      arY: -0.02,
+      photos: [
+        {
+          src: "./photos/mexico/fav.jpg",
+          caption: "",
+          date: "16 feb 2024"
+        },
+        {
+          src: "./photos/mexico/20240216_123509.jpg",
+          caption: "",
+          date: "16 feb 2024"
+        },
+        {
+          src: "./photos/mexico/20240216_142108.mp4",
+          type: "video",
+          caption: "",
+          date: "16 feb 2024"
+        }
+      ]
+    },
+    {
+      id: "hollywood",
+      number: 3,
+      city: "Los Ángeles",
+      country: "Estados Unidos",
+      dateRange: "18 feb 2024",
+      u: 0.43,
+      v: 0.47,
+      arX: -0.07,
+      arY: 0.02,
+      photos: [
+        {
+          src: "./photos/hollywood/fav.jpg",
+          caption: "",
+          date: "18 feb 2024"
+        },
+        {
+          src: "./photos/hollywood/20240218_164154.jpg",
+          caption: "",
+          date: "18 feb 2024"
+        },
+        {
+          src: "./photos/hollywood/20240218_165436.jpg",
+          caption: "",
+          date: "18 feb 2024"
+        }
+      ]
+    },
+    {
+      id: "tokio",
+      number: 4,
+      city: "Tokio",
+      country: "Japón",
+      dateRange: "20 — 28 feb 2024",
+      u: 0.62,
+      v: 0.52,
+      arX: 0.12,
+      arY: -0.015,
+      photos: [
+        {
+          src: "./photos/tokio/fav.jpg",
+          caption: "",
+          date: "Feb 2024"
+        },
+        {
+          src: "./photos/tokio/20240220_182843.jpg",
+          caption: "",
+          date: "20 feb 2024"
+        },
+        {
+          src: "./photos/tokio/20240228_155408.jpg",
+          caption: "",
+          date: "28 feb 2024"
+        },
+        {
+          src: "./photos/tokio/IMG_5759.jpg",
+          caption: "",
+          date: "Feb 2024"
+        },
+        {
+          src: "./photos/tokio/IMG_6063.jpg",
+          caption: "",
+          date: "Feb 2024"
+        }
+      ]
+    },
+    {
+      id: "rio",
+      number: 5,
+      city: "Río de Janeiro",
+      country: "Brasil",
+      dateRange: "3 mar 2024",
+      u: 0.84,
+      v: 0.53,
+      arX: 0.34,
+      arY: -0.02,
+      photos: [
+        {
+          src: "./photos/rio/fav.jpg",
+          caption: "",
+          date: "3 mar 2024"
+        },
+        {
+          src: "./photos/rio/20240303_120220.jpg",
+          caption: "",
+          date: "3 mar 2024"
+        },
+        {
+          src: "./photos/rio/20240303_120246.mp4",
+          type: "video",
+          caption: "",
+          date: "3 mar 2024"
+        }
+      ]
+    }
+  ],
+
+  christmasLetter: {
+    id: "navidad",
+    u: 0.86,
+    v: 0.29,
+    arX: 0.36,
+    arY: 0.16,
+    hanko: "愛",
+    title: "Feliz Navidad, Mamá",
+    paragraphs: [
+      "Quise regalarte este cuadro porque hay viajes que no caben en un álbum cerrado: merecen estar colgados todos los días en la pared.",
+      "Cada vez que acerques tu teléfono a la esquina del cuadro, vas a poder volver a recorrer nuestras paradas juntos, desde Bogotá hasta Río, pasando por esos días en Tokio.",
+      "Gracias por ser mi mejor compañera de aventuras. ¡Feliz Navidad!"
+    ],
+    signature: "Con todo mi cariño, tu hijo"
+  }
+};

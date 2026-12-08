@@ -68,8 +68,9 @@ export class ARExperience {
     this.activeStopId = null;
 
     // Órbita interactiva para modo vista previa 3D
-    this.orbitTarget = { x: 0.14, y: -0.22 };
-    this.orbitCurrent = { x: 0.14, y: -0.22 };
+    this.orbitTarget = { x: 0.12, y: -0.34 };
+    this.orbitCurrent = { x: 0.12, y: -0.34 };
+    this.previewDistance = 1.45;
     this.isDragging = false;
     this.dragMoved = false;
     this.lastPointer = { x: 0, y: 0 };
@@ -155,7 +156,8 @@ export class ARExperience {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 20);
-    camera.position.set(0.18, -0.32, 1.38);
+    this.previewDistance = this._computePreviewDistance(w, h);
+    camera.position.set(0.18, -0.45, this.previewDistance);
     camera.lookAt(0, 0.04, 0.04);
 
     this.renderer = renderer;
@@ -722,7 +724,7 @@ export class ARExperience {
     if (this.mode === "preview" && this.camera) {
       this.orbitCurrent.x += (this.orbitTarget.x - this.orbitCurrent.x) * Math.min(1, dt * 7);
       this.orbitCurrent.y += (this.orbitTarget.y - this.orbitCurrent.y) * Math.min(1, dt * 7);
-      const r = 1.42;
+      const r = this.previewDistance;
       this.camera.position.set(
         Math.sin(this.orbitCurrent.x) * r,
         Math.sin(this.orbitCurrent.y) * r,
@@ -870,10 +872,18 @@ export class ARExperience {
     }
   }
 
+  _computePreviewDistance(w, h) {
+    const aspect = Math.max(0.35, w / Math.max(1, h));
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(20));
+    // Ajustar distancia para que el ancho 1.0 del cuadro quepa entero tanto en móvil vertical como en escritorio
+    return Math.max(1.42, 0.58 / (tanHalf * aspect));
+  }
+
   _handleResize() {
     if (this.mode !== "preview" || !this.renderer || !this.camera) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    this.previewDistance = this._computePreviewDistance(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);

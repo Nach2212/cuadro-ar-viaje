@@ -4,9 +4,7 @@
 
 export const JOURNEY_DATA = {
   meta: {
-    title: "Nuestro viaje",
-    year: "2024",
-    route: "Bogotá, Ciudad de México, Los Ángeles, Tokio y Río de Janeiro."
+    route: "Bogotá · Ciudad de México · Los Ángeles · Tokio · Río"
   },
 
   stops: [

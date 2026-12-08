@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#F4F2ED" />
-  <title>Nuestro viaje — 2024</title>
+  <title>Bogotá · México · Los Ángeles · Tokio · Río</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet" />
@@ -21,27 +21,26 @@
   </script>
 </head>
 <body>
-  <!-- 1. PORTADA EDITORIAL ASIMÉTRICA -->
+  <!-- 1. PORTADA MOBILE-FIRST (SIN IMAGEN DEL CUADRO, SIN 2024, SIN "NUESTRO VIAJE") -->
   <main id="landingView" class="landing-view">
-    <div class="landing-artwork-pane">
-      <img src="./assets/target-cuadro.jpg" alt="Ilustración del viaje" class="landing-artwork" />
-    </div>
+    <div class="mobile-shell">
+      <header class="landing-top">
+        <span class="landing-route" id="welcomeRoute">Bogotá · México · Los Ángeles · Tokio · Río</span>
+      </header>
 
-    <div class="landing-editorial-pane">
-      <div class="landing-meta-year" id="welcomeYear">2024</div>
-
-      <div class="landing-body">
-        <h1 class="landing-title serif" id="welcomeTitle">Nuestro viaje</h1>
-        <p class="landing-route" id="welcomeRoute">Bogotá, Ciudad de México, Los Ángeles, Tokio y Río de Janeiro.</p>
-
-        <div class="landing-actions">
-          <button id="btnStartAR" class="btn-primary">Abrir cámara AR</button>
-          <button id="btnOpenArchive" class="link-secondary">Ver archivo fotográfico →</button>
-        </div>
+      <div class="hero-photo-stage">
+        <img id="heroPhoto" src="./photos/tokio/fav.jpg" alt="Fotografía del viaje" class="hero-photo" />
       </div>
 
-      <div class="landing-footer">
-        <button id="btnStartSimAR" class="link-utility">Vista previa en pantalla</button>
+      <div class="landing-bottom">
+        <h1 class="landing-prompt serif">Apunta tu teléfono al cuadro para desplegar el recorrido en 3D.</h1>
+
+        <button id="btnStartAR" class="btn-primary">Escanear cuadro en AR</button>
+
+        <div class="landing-links">
+          <button id="btnOpenArchive" class="link-secondary">Archivo fotográfico →</button>
+          <button id="btnStartSimAR" class="link-utility">Probar escena 3D</button>
+        </div>
       </div>
     </div>
   </main>
@@ -54,49 +53,32 @@
     <button id="btnArTour" class="ar-tour-btn">Recorrer</button>
   </header>
 
-  <!-- 3A. CÁMARA AR REAL -->
+  <!-- 3. ESCENA 3D AR UNIFICADA (CÁMARA REAL + VISTA PREVIA 3D WEBGL) -->
   <section id="arView" class="ar-view hidden">
     <div id="ar-container"></div>
-    <div id="scanGuide" class="scan-guide">
+
+    <div id="scanGuide" class="scan-guide hidden">
       <div class="scan-box">
         <span class="scan-corner tl"></span>
         <span class="scan-corner tr"></span>
         <span class="scan-corner bl"></span>
         <span class="scan-corner br"></span>
-        <span class="scan-label">Apunta al cuadro</span>
+        <span class="scan-label">Enfoca el cuadro</span>
       </div>
+    </div>
+
+    <div id="arBottomHint" class="ar-bottom-bar hidden">
+      <span id="arOrbitHint" class="ar-hint-text hidden">Arrastra para girar en 3D · Toca un punto</span>
+      <button id="arOpenAlbumBtn" class="ar-album-btn hidden"></button>
     </div>
   </section>
 
-  <!-- 3B. VISTA PREVIA AR EN PANTALLA -->
-  <section id="simArView" class="sim-ar-view hidden">
-    <div class="sim-stage-wrap">
-      <div id="simStage" class="sim-stage">
-        <img src="./assets/target-cuadro.jpg" alt="Cuadro AR" class="sim-artwork" />
-        <div id="simRouteLayer" class="sim-layer z20"></div>
-        <div id="simBeaconsLayer" class="sim-layer z32"></div>
-
-        <!-- Vitrina 3D a sangre sin marco redundante -->
-        <div id="simShowcase" class="sim-showcase hidden" role="dialog" aria-label="Recuerdo">
-          <button id="simShowcaseClose" class="sim-showcase-close" aria-label="Cerrar">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-          </button>
-          <img id="simShowcaseImg" src="" alt="" class="sim-showcase-img" />
-          <div class="sim-showcase-strip">
-            <span id="simShowcaseMeta" class="sim-showcase-meta-text"></span>
-            <button id="simShowcaseAction" class="sim-showcase-link"></button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 4. ARCHIVO FOTOGRÁFICO EDITORIAL (SIN CAJAS BLANCAS, PROPORCIONES REALES) -->
+  <!-- 4. ARCHIVO FOTOGRÁFICO MOBILE-FIRST -->
   <section id="archiveView" class="archive-view hidden">
     <header class="archive-header">
       <button id="btnArchiveBack" class="archive-nav">← Inicio</button>
       <span class="archive-title-bar">Archivo</span>
-      <button id="btnArchiveToAR" class="archive-nav">Cámara AR</button>
+      <button id="btnArchiveToAR" class="archive-nav">Escanear AR</button>
     </header>
 
     <nav id="archiveNav" class="archive-index" aria-label="Ciudades"></nav>
@@ -168,9 +150,9 @@
   <div id="missingTargetModal" class="lightbox hidden" role="dialog" aria-modal="true">
     <div class="notice-box">
       <h3 class="notice-title serif">Falta compilar target.mind</h3>
-      <p class="notice-copy">Abre <code>compilar-target.html</code> en el servidor local para generar <code>web/assets/target.mind</code>, o usa la vista previa en pantalla.</p>
+      <p class="notice-copy">Abre <code>compilar-target.html</code> en el servidor local para generar <code>web/assets/target.mind</code>, o prueba la escena 3D sin cámara.</p>
       <div class="notice-actions">
-        <button id="btnFallbackToSim" class="btn-primary">Vista previa en pantalla</button>
+        <button id="btnFallbackToSim" class="btn-primary">Probar escena 3D</button>
         <button id="btnCloseMissing" class="link-secondary">Cerrar</button>
       </div>
     </div>

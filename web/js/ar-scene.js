@@ -1,17 +1,13 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MindARThree } from "mind-ar-image-three";
 
 /**
- * Motor WebAR espacial unificado (Three.js + MindAR):
- * - Funciona idéntico en cámara real (MindAR) y en vista previa 3D interactiva (órbita táctil).
- * - Esculturas 3D emergiendo del cuadro con animación de barrido al detectar la obra:
- *   1. Bogotá: cordillera andina facetada + capilla iluminada
- *   2. Ciudad de México: pirámide escalonada de Teotihuacán + sol terracota
- *   3. Los Ángeles: palmeras 3D inclinadas
- *   4. Tokio: Monte Fuji nevado + puerta Torii bermellón + faroles + 18 hojas momiji en profundidad
- *   5. Río de Janeiro: Pan de Azúcar + cresta del Corcovado + lámina de bahía
- * - Arcos 3D volumétricos (TubeGeometry) + avión 3D modelado volando en altura z
- * - Láminas fotográficas 3D con grosor físico real que se alzan desde cada ciudad
+ * Motor WebAR espacial unificado (Three.js + GLTFLoader + MindAR):
+ * - Modelos .glb reales cargados en paralelo (Catedral, Pirámide Maya, Palmeras, Torii + Shiba Inu, Río y Avión)
+ * - Orientados de pie hacia arriba (+Y) sobre pedestales arquitectónicos frente a cada parada
+ * - Barrido luminoso al detectar el cuadro que hace brotar los monumentos hacia arriba (+Y)
+ * - Ruta curva en altura (+Y) con avión 3D volando y láminas fotográficas 3D flotantes
  */
 export class ARExperience {
   constructor({
@@ -39,12 +35,12 @@ export class ARExperience {
     this.scene = null;
     this.camera = null;
     this.rootGroup = null;
+    this.gltfLoader = new GLTFLoader();
 
     this.clickableMeshes = [];
     this.landmarks = [];
     this.beacons = [];
     this.leaves = [];
-    this.lanterns = [];
     this.segmentCurves = [];
 
     this.scanBeam = null;
@@ -61,16 +57,16 @@ export class ARExperience {
     this.slabGroup = null;
     this.slabMesh = null;
     this.slabFrontMat = null;
-    this.slabOrigin = new THREE.Vector3(0, 0, 0.04);
-    this.slabTarget = new THREE.Vector3(0, 0.04, 0.22);
+    this.slabOrigin = new THREE.Vector3(0, 0, 0.08);
+    this.slabTarget = new THREE.Vector3(0, 0.06, 0.24);
     this.slabProgress = 0;
     this.slabOpen = false;
     this.activeStopId = null;
 
-    // Órbita interactiva para modo vista previa 3D
-    this.orbitTarget = { x: 0.12, y: -0.34 };
-    this.orbitCurrent = { x: 0.12, y: -0.34 };
-    this.previewDistance = 1.45;
+    // Vista frontal ligeramente elevada para leer los modelos de pie (+Y)
+    this.orbitTarget = { x: 0.10, y: 0.04 };
+    this.orbitCurrent = { x: 0.10, y: 0.04 };
+    this.previewDistance = 1.48;
     this.isDragging = false;
     this.dragMoved = false;
     this.lastPointer = { x: 0, y: 0 };
@@ -157,7 +153,7 @@ export class ARExperience {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 20);
     this.previewDistance = this._computePreviewDistance(w, h);
-    camera.position.set(0.18, -0.45, this.previewDistance);
+    camera.position.set(0.14, 0.06, this.previewDistance);
     camera.lookAt(0, 0.04, 0.04);
 
     this.renderer = renderer;
@@ -220,7 +216,6 @@ export class ARExperience {
     this.landmarks = [];
     this.beacons = [];
     this.leaves = [];
-    this.lanterns = [];
     this.segmentCurves = [];
     this.rootGroup = null;
     this.slabGroup = null;
@@ -228,14 +223,15 @@ export class ARExperience {
   }
 
   _addLights(scene) {
-    scene.add(new THREE.AmbientLight(0xfffaf2, 1.15));
-    const key = new THREE.DirectionalLight(0xfff2dc, 1.25);
-    key.position.set(0.6, 0.9, 1.4);
+    scene.add(new THREE.HemisphereLight(0xfffaf2, 0x3b3834, 1.35));
+
+    const key = new THREE.DirectionalLight(0xfff5e4, 1.45);
+    key.position.set(0.7, 1.2, 1.5);
     scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xd4a96a, 0.6);
-    rim.position.set(-0.8, -0.4, 0.8);
-    scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xd9be8a, 0.65);
+    fill.position.set(-0.9, 0.4, 0.9);
+    scene.add(fill);
   }
 
   _buildDiorama(group, includeArtworkPlane) {
@@ -244,262 +240,243 @@ export class ARExperience {
       const baseTex = loader.load("./assets/target-cuadro.jpg", (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
       });
-      const baseGeo = new THREE.PlaneGeometry(1.0, 0.75);
-      const baseMat = new THREE.MeshStandardMaterial({
-        map: baseTex,
-        roughness: 0.92,
-        metalness: 0.0
-      });
-      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      const baseMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.0, 0.75),
+        new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.92, metalness: 0 })
+      );
       baseMesh.position.z = -0.002;
       group.add(baseMesh);
 
-      // Canto sutil del bastidor del cuadro en 3D
       const backing = new THREE.Mesh(
         new THREE.BoxGeometry(1.02, 0.77, 0.018),
-        new THREE.MeshStandardMaterial({ color: 0x22201d, roughness: 0.8 })
+        new THREE.MeshStandardMaterial({ color: 0x22201d, roughness: 0.85 })
       );
       backing.position.z = -0.012;
       group.add(backing);
     }
 
-    // Haz luminoso de escaneo AR
-    const beamGeo = new THREE.PlaneGeometry(0.018, 0.76);
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xd9b36c,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false
-    });
-    this.scanBeam = new THREE.Mesh(beamGeo, beamMat);
+    // Haz luminoso de barrido horizontal
+    this.scanBeam = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.018, 0.76),
+      new THREE.MeshBasicMaterial({ color: 0xd9b36c, transparent: true, opacity: 0, depthWrite: false })
+    );
     this.scanBeam.position.set(-0.52, 0, 0.014);
     this.scanBeam.visible = false;
     group.add(this.scanBeam);
 
-    this._build3DLandmarks(group);
     this._buildBeacons(group);
     this._buildFlightTubes(group);
-    this._build3DAirplane(group);
     this._buildPhotoSlab(group);
     this._preloadSlabTextures();
     this._buildTokioAtmosphere(group);
+    this._loadAllGlbModels(group);
   }
 
-  _build3DLandmarks(root) {
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd6c7b0, roughness: 0.65 });
-    const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xb85241, roughness: 0.5 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xc99c57, roughness: 0.4, metalness: 0.25 });
-    const inkMat = new THREE.MeshStandardMaterial({ color: 0x1d2d44, roughness: 0.7 });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f1, roughness: 0.5 });
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x5c8098,
-      transparent: true,
-      opacity: 0.55,
-      roughness: 0.25
+  _normalizeModel(sceneObj, targetSize) {
+    sceneObj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(sceneObj);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const scale = targetSize / maxDim;
+
+    const wrapper = new THREE.Group();
+    sceneObj.scale.setScalar(scale);
+    // Centrar en X/Z y apoyar la base exactamente sobre Y = 0 para crecer hacia arriba (+Y)
+    sceneObj.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    wrapper.add(sceneObj);
+    return wrapper;
+  }
+
+  _registerClickable(obj, action, stopId) {
+    obj.traverse((child) => {
+      if (child.isMesh) {
+        child.userData.action = action;
+        child.userData.stopId = stopId;
+        this.clickableMeshes.push(child);
+      }
+    });
+  }
+
+  async _loadGlb(url) {
+    const gltf = await this.gltfLoader.loadAsync(url);
+    return gltf.scene;
+  }
+
+  async _loadAllGlbModels(root) {
+    const pedGeo = new THREE.CylinderGeometry(0.056, 0.052, 0.005, 32);
+    const pedMat = new THREE.MeshStandardMaterial({ color: 0x242321, roughness: 0.6 });
+    const rimGeo = new THREE.RingGeometry(0.053, 0.057, 32);
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0xb5945b, side: THREE.DoubleSide });
+
+    const configs = [
+      { id: "bogota", x: -0.40, y: -0.04, z: 0.075 },
+      { id: "mexico", x: -0.24, y: -0.06, z: 0.075 },
+      { id: "hollywood", x: -0.07, y: -0.02, z: 0.075 },
+      { id: "tokio", x: 0.12, y: -0.055, z: 0.075 },
+      { id: "rio", x: 0.34, y: -0.06, z: 0.075 }
+    ];
+
+    const anchors = {};
+    configs.forEach((cfg) => {
+      const g = new THREE.Group();
+      g.position.set(cfg.x, cfg.y, cfg.z);
+
+      const pedestal = new THREE.Mesh(pedGeo, pedMat);
+      pedestal.position.y = -0.0025;
+      const rim = new THREE.Mesh(rimGeo, rimMat);
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.0005;
+
+      // Hit sphere invisible generoso sobre el monumento de pie (+Y)
+      const hit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.085, 12, 12),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      hit.position.y = 0.06;
+      hit.userData.action = "selectStop";
+      hit.userData.stopId = cfg.id;
+      this.clickableMeshes.push(hit);
+
+      g.add(pedestal, rim, hit);
+      g.scale.y = 0.01;
+      root.add(g);
+
+      const lm = { id: cfg.id, group: g, x: cfg.x, scaleY: 0.01 };
+      this.landmarks.push(lm);
+      anchors[cfg.id] = g;
     });
 
-    // 1. BOGOTÁ — Cordillera facetada + Capilla de Monserrate
-    const bogota = new THREE.Group();
-    bogota.position.set(-0.40, 0.0, 0);
-    const peak1 = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.07, 4), inkMat);
-    peak1.rotation.x = Math.PI / 2;
-    peak1.rotation.y = Math.PI / 4;
-    peak1.position.set(-0.015, 0.005, 0.032);
-    const peak2 = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.052, 4), stoneMat);
-    peak2.rotation.x = Math.PI / 2;
-    peak2.rotation.y = Math.PI / 4;
-    peak2.position.set(0.022, -0.006, 0.024);
-    const chapel = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.022), snowMat);
-    chapel.position.set(-0.015, 0.008, 0.068);
-    bogota.add(peak1, peak2, chapel);
-    root.add(bogota);
-    this.landmarks.push({ id: "bogota", group: bogota, x: -0.40, scaleZ: 0.01 });
+    try {
+      const [bogota, mexico, palm, torii, shiba, rio, plane] = await Promise.all([
+        this._loadGlb("./models/bogota.glb"),
+        this._loadGlb("./models/mexico.glb"),
+        this._loadGlb("./models/hollywood.glb"),
+        this._loadGlb("./models/tokio_torii.glb"),
+        this._loadGlb("./models/tokio_shiba.glb"),
+        this._loadGlb("./models/rio.glb"),
+        this._loadGlb("./models/airplane.glb")
+      ]);
 
-    // 2. MÉXICO — Pirámide escalonada de Teotihuacán + Sol terracota
-    const mexico = new THREE.Group();
-    mexico.position.set(-0.24, -0.02, 0);
-    [
-      [0.056, 0.014, 0.007],
-      [0.04, 0.014, 0.021],
-      [0.024, 0.014, 0.035]
-    ].forEach(([r, h, z]) => {
-      const tier = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, h, 4), goldMat);
-      tier.rotation.x = Math.PI / 2;
-      tier.rotation.y = Math.PI / 4;
-      tier.position.z = z;
-      mexico.add(tier);
-    });
-    const sun = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.004, 24), terracottaMat);
-    sun.position.set(0.032, 0.048, 0.045);
-    mexico.add(sun);
-    root.add(mexico);
-    this.landmarks.push({ id: "mexico", group: mexico, x: -0.24, scaleZ: 0.01 });
+      if (!this.running) return;
 
-    // 3. LOS ÁNGELES — Palmeras 3D sobre colina dorada
-    const hollywood = new THREE.Group();
-    hollywood.position.set(-0.07, 0.02, 0);
-    [
-      [-0.018, -0.008, 0.065, 0.14],
-      [0.004, 0.004, 0.082, -0.08],
-      [0.022, -0.004, 0.055, -0.18]
-    ].forEach(([px, py, h, lean]) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0038, h, 8), inkMat);
-      trunk.rotation.x = Math.PI / 2;
-      trunk.rotation.z = lean;
-      trunk.position.set(px, py, h / 2);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.012, 6), goldMat);
-      crown.rotation.x = -Math.PI / 2;
-      crown.position.set(px - lean * 0.02, py, h + 0.004);
-      hollywood.add(trunk, crown);
-    });
-    root.add(hollywood);
-    this.landmarks.push({ id: "hollywood", group: hollywood, x: -0.07, scaleZ: 0.01 });
+      // 1. Bogotá — Catedral de Monserrate de pie (+Y)
+      const mBogota = this._normalizeModel(bogota, 0.145);
+      mBogota.rotation.y = 0.25;
+      this._registerClickable(mBogota, "selectStop", "bogota");
+      anchors.bogota.add(mBogota);
 
-    // 4. TOKIO — Monte Fuji nevado + Puerta Torii 3D bermellón
-    const tokio = new THREE.Group();
-    tokio.position.set(0.12, -0.015, 0);
-    const fuji = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.072, 16), inkMat);
-    fuji.rotation.x = Math.PI / 2;
-    fuji.position.set(0.01, 0.035, 0.036);
-    const fujiCap = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.026, 16), snowMat);
-    fujiCap.rotation.x = Math.PI / 2;
-    fujiCap.position.set(0.01, 0.035, 0.061);
+      // 2. México — Pirámide Maya escalonada de pie (+Y)
+      const mMexico = this._normalizeModel(mexico, 0.165);
+      mMexico.rotation.y = 0.35;
+      this._registerClickable(mMexico, "selectStop", "mexico");
+      anchors.mexico.add(mMexico);
 
-    // Puerta Torii 3D vertical
-    const pillarL = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.004, 0.058, 10), terracottaMat);
-    pillarL.rotation.x = Math.PI / 2;
-    pillarL.position.set(-0.026, -0.015, 0.029);
-    const pillarR = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.004, 0.058, 10), terracottaMat);
-    pillarR.rotation.x = Math.PI / 2;
-    pillarR.position.set(0.008, -0.015, 0.029);
-    const lintelTop = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.008, 0.007), terracottaMat);
-    lintelTop.position.set(-0.009, -0.015, 0.059);
-    const lintelMid = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.006, 0.005), terracottaMat);
-    lintelMid.position.set(-0.009, -0.015, 0.045);
+      // 3. Los Ángeles — 3 palmeras reales escalonadas de pie (+Y)
+      [
+        { s: 0.155, dx: 0.0, dz: 0.0, ry: 0.2 },
+        { s: 0.12, dx: -0.026, dz: 0.014, ry: 1.5 },
+        { s: 0.105, dx: 0.028, dz: -0.01, ry: -1.1 }
+      ].forEach((p) => {
+        const clone = palm.clone();
+        const mPalm = this._normalizeModel(clone, p.s);
+        mPalm.position.set(p.dx, 0, p.dz);
+        mPalm.rotation.y = p.ry;
+        this._registerClickable(mPalm, "selectStop", "hollywood");
+        anchors.hollywood.add(mPalm);
+      });
 
-    tokio.add(fuji, fujiCap, pillarL, pillarR, lintelTop, lintelMid);
-    root.add(tokio);
-    this.landmarks.push({ id: "tokio", group: tokio, x: 0.12, scaleZ: 0.01 });
+      // 4. Tokio — Puerta Torii + Shiba Inu (Hachiko) al lado de pie (+Y)
+      const mTorii = this._normalizeModel(torii, 0.165);
+      mTorii.position.set(-0.012, 0, 0);
+      this._registerClickable(mTorii, "selectStop", "tokio");
+      anchors.tokio.add(mTorii);
 
-    // 5. RÍO DE JANEIRO — Pan de Azúcar + Bahía translúcida + Cristo
-    const rio = new THREE.Group();
-    rio.position.set(0.34, -0.02, 0);
-    const bay = new THREE.Mesh(new THREE.CircleGeometry(0.068, 24), waterMat);
-    bay.position.set(-0.01, -0.01, 0.008);
-    const sugarloaf = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.064, 14), stoneMat);
-    sugarloaf.rotation.x = Math.PI / 2;
-    sugarloaf.position.set(-0.015, 0.015, 0.032);
-    const corcovado = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.052, 10), inkMat);
-    corcovado.rotation.x = Math.PI / 2;
-    corcovado.position.set(0.045, 0.024, 0.026);
-    const christ = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.004, 0.018), snowMat);
-    christ.position.set(0.045, 0.024, 0.058);
-    rio.add(bay, sugarloaf, corcovado, christ);
-    root.add(rio);
-    this.landmarks.push({ id: "rio", group: rio, x: 0.34, scaleZ: 0.01 });
+      const mShiba = this._normalizeModel(shiba, 0.075);
+      mShiba.position.set(0.052, 0, 0.018);
+      mShiba.rotation.y = -0.35;
+      this._registerClickable(mShiba, "selectStop", "tokio");
+      anchors.tokio.add(mShiba);
+
+      // 5. Río de Janeiro — Pan de Azúcar / Cristo Redentor de pie (+Y)
+      const mRio = this._normalizeModel(rio, 0.17);
+      mRio.rotation.y = -0.25;
+      this._registerClickable(mRio, "selectStop", "rio");
+      anchors.rio.add(mRio);
+
+      // Avión comercial 3D real orientado hacia +Z (su nariz original apunta a -X)
+      const mPlane = this._normalizeModel(plane, 0.09);
+      mPlane.rotation.y = Math.PI / 2;
+      const planeHolder = new THREE.Group();
+      planeHolder.add(mPlane);
+      planeHolder.visible = false;
+      root.add(planeHolder);
+      this.airplane = planeHolder;
+    } catch (err) {
+      console.error("Error cargando modelos GLB:", err);
+    }
   }
 
   _buildBeacons(root) {
-    const items = [
-      ...this.journeyData.stops.map((s) => ({
-        id: s.id,
-        x: s.arX,
-        y: s.arY,
-        isPlane: false
-      })),
-      {
-        id: this.journeyData.christmasLetter.id,
-        x: this.journeyData.christmasLetter.arX,
-        y: this.journeyData.christmasLetter.arY,
-        isPlane: true
-      }
-    ];
+    const letter = this.journeyData.christmasLetter;
+    const g = new THREE.Group();
+    g.position.set(letter.arX, letter.arY, 0.08);
 
-    const coreGeo = new THREE.SphereGeometry(0.009, 14, 14);
-    const ringGeo = new THREE.RingGeometry(0.02, 0.024, 32);
-    const hitGeo = new THREE.SphereGeometry(0.052, 12, 12);
-
-    items.forEach((item, idx) => {
-      const g = new THREE.Group();
-      g.position.set(item.x, item.y, 0.072);
-
-      const color = item.isPlane ? 0xd9b36c : 0xb85241;
-      const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color }));
-      const ringMat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.7,
-        side: THREE.DoubleSide
-      });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-
-      const hitMesh = new THREE.Mesh(
-        hitGeo,
-        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-      );
-      hitMesh.userData.action = item.isPlane ? "openLetter" : "selectStop";
-      hitMesh.userData.stopId = item.id;
-      this.clickableMeshes.push(hitMesh);
-
-      g.add(ring, core, hitMesh);
-      root.add(g);
-      this.beacons.push({ ring, ringMat, phase: idx * 0.8 });
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.01, 14, 14),
+      new THREE.MeshBasicMaterial({ color: 0xd9b36c })
+    );
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xd9b36c,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide
     });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.022, 0.026, 32), ringMat);
+    const hit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06, 12, 12),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hit.userData.action = "openLetter";
+    this.clickableMeshes.push(hit);
+
+    g.add(ring, core, hit);
+    root.add(g);
+    this.beacons.push({ ring, ringMat, phase: 0 });
   }
 
   _buildFlightTubes(root) {
     const pts = [
-      ...this.journeyData.stops.map((s) => new THREE.Vector3(s.arX, s.arY, 0.07)),
-      new THREE.Vector3(
-        this.journeyData.christmasLetter.arX,
-        this.journeyData.christmasLetter.arY,
-        0.075
-      )
+      new THREE.Vector3(-0.40, 0.04, 0.08),
+      new THREE.Vector3(-0.24, 0.02, 0.08),
+      new THREE.Vector3(-0.07, 0.06, 0.08),
+      new THREE.Vector3(0.12, 0.025, 0.08),
+      new THREE.Vector3(0.34, 0.02, 0.08),
+      new THREE.Vector3(this.journeyData.christmasLetter.arX, this.journeyData.christmasLetter.arY, 0.08)
     ];
 
     const tubeMat = new THREE.MeshStandardMaterial({
       color: 0xd9b36c,
       emissive: 0x7d5d24,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.4,
       transparent: true,
-      opacity: 0.82
+      opacity: 0.8
     });
 
     this.segmentCurves = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
-      const mid = new THREE.Vector3((a.x + b.x) * 0.5, Math.max(a.y, b.y) + 0.06, 0.175);
+      const mid = new THREE.Vector3((a.x + b.x) * 0.5, Math.max(a.y, b.y) + 0.16, 0.13);
       const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
       this.segmentCurves.push(curve);
 
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.0024, 6, false), tubeMat);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 26, 0.0022, 6, false), tubeMat);
       root.add(tube);
     }
-  }
-
-  _build3DAirplane(root) {
-    const plane = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f1, roughness: 0.3 });
-    const wingMat = new THREE.MeshStandardMaterial({ color: 0xc99c57, roughness: 0.35, metalness: 0.25 });
-
-    // Fuselaje orientado a +Z para usar lookAt
-    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.056, 10), bodyMat);
-    fuselage.rotation.x = Math.PI / 2;
-
-    const wings = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.0025, 0.015), wingMat);
-    wings.position.set(0, 0, -0.003);
-
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.002, 0.008), wingMat);
-    tail.position.set(0, 0, -0.022);
-
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.014, 0.01), bodyMat);
-    fin.position.set(0, 0.007, -0.021);
-
-    plane.add(fuselage, wings, tail, fin);
-    plane.visible = false;
-    root.add(plane);
-    this.airplane = plane;
   }
 
   _buildPhotoSlab(root) {
@@ -594,9 +571,8 @@ export class ARExperience {
   }
 
   _buildTokioAtmosphere(root) {
-    // 18 hojas momiji flotando en profundidad 3D real frente a Tokio
     const palette = ["#A84A3A", "#C98A3A", "#8A3427"];
-    const leafGeo = new THREE.PlaneGeometry(0.022, 0.022);
+    const leafGeo = new THREE.PlaneGeometry(0.02, 0.02);
     const mats = palette.map((c) => {
       const cv = document.createElement("canvas");
       cv.width = 64;
@@ -615,17 +591,17 @@ export class ARExperience {
       return new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
     });
 
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 16; i++) {
       const m = new THREE.Mesh(leafGeo, mats[i % mats.length]);
-      const baseX = -0.02 + Math.random() * 0.28;
-      const y = -0.14 + Math.random() * 0.34;
-      const z = 0.04 + Math.random() * 0.16;
+      const baseX = 0.01 + Math.random() * 0.24;
+      const y = -0.08 + Math.random() * 0.28;
+      const z = 0.05 + Math.random() * 0.14;
       m.position.set(baseX, y, z);
       root.add(m);
       this.leaves.push({
         mesh: m,
         baseX,
-        speedY: 0.026 + Math.random() * 0.024,
+        speedY: 0.025 + Math.random() * 0.022,
         phase: Math.random() * Math.PI * 2,
         spin: (Math.random() - 0.5) * 2.2
       });
@@ -640,8 +616,8 @@ export class ARExperience {
       this.scanBeam.material.opacity = 0.85;
     }
     this.landmarks.forEach((lm) => {
-      lm.scaleZ = 0.01;
-      lm.group.scale.z = 0.01;
+      lm.scaleY = 0.01;
+      lm.group.scale.y = 0.01;
     });
   }
 
@@ -668,7 +644,7 @@ export class ARExperience {
 
     const firstStop = this.journeyData.stops[0];
     if (this.airplane) {
-      this.airplane.position.set(firstStop.arX, firstStop.arY, 0.075);
+      this.airplane.position.set(firstStop.arX, firstStop.arY + 0.04, 0.08);
       this.airplane.visible = true;
     }
     this.openShowcase(firstStop);
@@ -689,7 +665,7 @@ export class ARExperience {
       this.slabFrontMat.map = tex;
       this.slabFrontMat.needsUpdate = true;
     }
-    this.slabOrigin.set(stop.arX, stop.arY, 0.05);
+    this.slabOrigin.set(stop.arX, stop.arY, 0.08);
     this.activeStopId = stop.id;
     this.slabOpen = true;
     this.slabGroup.visible = true;
@@ -703,7 +679,7 @@ export class ARExperience {
   }
 
   _animate(dt, elapsed) {
-    // Barrido luminoso y brote 3D de monumentos
+    // Barrido luminoso y brote hacia arriba (+Y) de los modelos 3D
     if (this.scanActive && this.scanBeam) {
       this.scanProgress += dt / 1.15;
       const sweepX = -0.52 + this.scanProgress * 1.04;
@@ -716,8 +692,8 @@ export class ARExperience {
 
     this.landmarks.forEach((lm) => {
       const target = !this.scanActive || this.scanBeam.position.x >= lm.x - 0.05 ? 1 : 0.01;
-      lm.scaleZ += (target - lm.scaleZ) * Math.min(1, dt * 6.5);
-      lm.group.scale.z = lm.scaleZ;
+      lm.scaleY += (target - lm.scaleY) * Math.min(1, dt * 6.5);
+      lm.group.scale.y = lm.scaleY;
     });
 
     // Órbita suave en vista previa 3D
@@ -730,10 +706,10 @@ export class ARExperience {
         Math.sin(this.orbitCurrent.y) * r,
         Math.cos(this.orbitCurrent.x) * Math.cos(this.orbitCurrent.y) * r
       );
-      this.camera.lookAt(0, 0.03, 0.04);
+      this.camera.lookAt(0, 0.04, 0.04);
     }
 
-    // Pulso de balizas
+    // Pulso de baliza en el avión
     this.beacons.forEach((b) => {
       const t = (elapsed * 0.72 + b.phase) % 1;
       const s = 1 + t * 1.1;
@@ -747,12 +723,12 @@ export class ARExperience {
       l.mesh.position.x = l.baseX + Math.sin(elapsed * 1.4 + l.phase) * 0.015;
       l.mesh.rotation.z += l.spin * dt;
       l.mesh.rotation.x += l.spin * 0.6 * dt;
-      if (l.mesh.position.y < -0.14) {
+      if (l.mesh.position.y < -0.08) {
         l.mesh.position.y = 0.2;
       }
     });
 
-    // Recorrido coreografiado del avión 3D
+    // Recorrido coreografiado del avión 3D real
     if (this.tourRunning && this.segmentCurves.length) {
       this.tourPhaseTimer += dt;
       const stops = this.journeyData.stops;
@@ -808,7 +784,7 @@ export class ARExperience {
         const e = 1 - Math.pow(1 - p, 3);
         this.slabGroup.position.lerpVectors(this.slabOrigin, this.slabTarget, e);
         this.slabGroup.position.y += Math.sin(elapsed * 1.4) * 0.004 * e;
-        this.slabGroup.rotation.x = 0.08 * e;
+        this.slabGroup.rotation.x = 0.06 * e;
         const sc = 0.08 + 0.92 * e;
         this.slabGroup.scale.set(sc, sc, sc);
         this.slabFrontMat.opacity = Math.min(1, p * 1.4);
@@ -830,7 +806,7 @@ export class ARExperience {
     this.lastPointer = { x: e.clientX, y: e.clientY };
 
     this.orbitTarget.x = Math.max(-0.55, Math.min(0.55, this.orbitTarget.x - dx * 0.0045));
-    this.orbitTarget.y = Math.max(-0.42, Math.min(0.28, this.orbitTarget.y + dy * 0.0045));
+    this.orbitTarget.y = Math.max(-0.35, Math.min(0.45, this.orbitTarget.y + dy * 0.0045));
   }
 
   _handlePointerUp(event) {
@@ -875,8 +851,7 @@ export class ARExperience {
   _computePreviewDistance(w, h) {
     const aspect = Math.max(0.35, w / Math.max(1, h));
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(20));
-    // Ajustar distancia para que el ancho 1.0 del cuadro quepa entero tanto en móvil vertical como en escritorio
-    return Math.max(1.42, 0.58 / (tanHalf * aspect));
+    return Math.max(1.48, 0.58 / (tanHalf * aspect));
   }
 
   _handleResize() {

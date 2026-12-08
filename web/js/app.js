@@ -1,5 +1,5 @@
-import { JOURNEY_DATA } from "./memories.js?v=4";
-import { ARExperience } from "./ar-scene.js?v=4";
+import { JOURNEY_DATA } from "./memories.js?v=5";
+import { ARExperience } from "./ar-scene.js?v=5";
 
 let arExperience = null;
 let currentView = "landing"; // "landing" | "ar" | "preview" | "archive"

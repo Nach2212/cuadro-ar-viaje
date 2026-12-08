@@ -686,6 +686,14 @@ body {
   display: block;
 }
 
+.viewer-media video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #121c2a;
+  display: block;
+}
+
 .viewer-arrow {
   position: absolute;
   top: 50%;
@@ -760,6 +768,16 @@ body {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.thumb-video {
+  width: 100%;
+  height: 100%;
+  background: var(--ink);
+  color: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Stationery Christmas Letter */

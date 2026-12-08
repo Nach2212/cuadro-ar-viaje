@@ -32,6 +32,7 @@ const modalTitle = document.getElementById("modalTitle");
 const modalSummary = document.getElementById("modalSummary");
 const tokyoSubPills = document.getElementById("tokyoSubPills");
 const polaroidImg = document.getElementById("polaroidImg");
+const polaroidVideo = document.getElementById("polaroidVideo");
 const polaroidCaption = document.getElementById("polaroidCaption");
 const polaroidDate = document.getElementById("polaroidDate");
 const photoCounter = document.getElementById("photoCounter");
@@ -307,6 +308,13 @@ galleryView.addEventListener("pointerleave", () => {
   if (galleryStage) galleryStage.style.transform = "rotateY(0deg) rotateX(0deg)";
 });
 
+function stopViewerVideo() {
+  if (!polaroidVideo) return;
+  polaroidVideo.pause();
+  polaroidVideo.removeAttribute("src");
+  polaroidVideo.load();
+}
+
 function renderPolaroid() {
   if (!activeStop) return;
 
@@ -321,12 +329,24 @@ function renderPolaroid() {
 
   if (!photos.length) return;
   const item = photos[activePhotoIndex % photos.length];
+  const isVideo = item.type === "video" || item.src.toLowerCase().endsWith(".mp4");
 
-  polaroidImg.onerror = () => {
-    polaroidImg.onerror = null;
-    polaroidImg.src = makeMonogramSvg(label, `0${activeStop.number}`);
-  };
-  polaroidImg.src = item.src;
+  stopViewerVideo();
+
+  if (isVideo) {
+    polaroidImg.classList.add("hidden");
+    polaroidVideo.classList.remove("hidden");
+    polaroidVideo.src = item.src;
+  } else {
+    polaroidVideo.classList.add("hidden");
+    polaroidImg.classList.remove("hidden");
+    polaroidImg.onerror = () => {
+      polaroidImg.onerror = null;
+      polaroidImg.src = makeMonogramSvg(label, `0${activeStop.number}`);
+    };
+    polaroidImg.src = item.src;
+  }
+
   polaroidCaption.textContent = item.caption || "";
   polaroidDate.textContent = item.date || "";
   photoCounter.textContent = `${activePhotoIndex + 1} / ${photos.length}`;
@@ -336,13 +356,18 @@ function renderPolaroid() {
   photos.forEach((p, idx) => {
     const btn = document.createElement("button");
     btn.className = `thumb-item ${idx === activePhotoIndex ? "active" : ""}`;
-    const tImg = document.createElement("img");
-    tImg.onerror = () => {
-      tImg.onerror = null;
-      tImg.src = makeMonogramSvg(label, `0${idx + 1}`);
-    };
-    tImg.src = p.src;
-    btn.appendChild(tImg);
+    const thumbIsVideo = p.type === "video" || p.src.toLowerCase().endsWith(".mp4");
+    if (thumbIsVideo) {
+      btn.innerHTML = `<span class="thumb-video"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>`;
+    } else {
+      const tImg = document.createElement("img");
+      tImg.onerror = () => {
+        tImg.onerror = null;
+        tImg.src = makeMonogramSvg(label, `0${idx + 1}`);
+      };
+      tImg.src = p.src;
+      btn.appendChild(tImg);
+    }
     btn.onclick = () => {
       activePhotoIndex = idx;
       renderPolaroid();
@@ -467,6 +492,7 @@ async function enterARMode() {
 function goHome() {
   if (arExperience) arExperience.stop();
   if (tourRaf) cancelAnimationFrame(tourRaf);
+  stopViewerVideo();
   currentMode = "welcome";
   hudTop.classList.add("hidden");
   arView.classList.add("hidden");
@@ -490,7 +516,10 @@ btnFlyRoute.onclick = () => {
   }
 };
 
-document.getElementById("btnCloseMemory").onclick = () => memoryModal.classList.add("hidden");
+document.getElementById("btnCloseMemory").onclick = () => {
+  stopViewerVideo();
+  memoryModal.classList.add("hidden");
+};
 document.getElementById("btnCloseLetter").onclick = () => letterModal.classList.add("hidden");
 document.getElementById("btnCloseMissing").onclick = () => missingTargetModal.classList.add("hidden");
 document.getElementById("btnFallbackToGallery").onclick = () => {
@@ -518,7 +547,10 @@ document.getElementById("btnNextPhoto").onclick = () => {
 
 [memoryModal, letterModal, missingTargetModal].forEach((backdrop) => {
   backdrop.addEventListener("click", (e) => {
-    if (e.target === backdrop) backdrop.classList.add("hidden");
+    if (e.target === backdrop) {
+      stopViewerVideo();
+      backdrop.classList.add("hidden");
+    }
   });
 });
 

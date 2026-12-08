@@ -1,19 +1,11 @@
 /**
- * Datos del viaje, coordenadas exactas sobre el cuadro 4:3 y recuerdos.
- *
- * CÓMO AGREGAR TUS FOTOS REALES:
- * 1. Guarda tus fotos en la carpeta correspondiente dentro de `web/photos/`
- *    (por ejemplo: `web/photos/bogota/01.jpg`, `web/photos/tokio/hachiko/01.jpg`).
- * 2. Actualiza los arreglos `photos` de cada parada con el nombre de tus archivos,
- *    la descripción (`caption`) y la fecha (`date`).
- * 3. Si una foto aún no existe en disco, la app mostrará automáticamente una postal
- *    ilustrada elegante de respaldo para que nada se vea roto.
+ * Datos del viaje, coordenadas exactas sobre el cuadro 4:3 y recuerdos reales.
  */
 
 export const JOURNEY_DATA = {
   meta: {
     title: "Un viaje para volver siempre",
-    subtitle: "Bogotá · México · Hollywood · Tokio · Río",
+    subtitle: "Bogotá · México · Hollywood · Tokio · Río · 2024",
     welcomeMessage:
       "Acerca la cámara al cuadro para despertar los recuerdos de nuestro viaje, o explóralos directamente desde aquí."
   },
@@ -30,17 +22,22 @@ export const JOURNEY_DATA = {
       arX: -0.40,
       arY: 0.00,
       summary:
-        "El punto de partida entre montañas andinas, neblina y las primeras fotos antes de cruzar el continente.",
+        "El punto de partida entre montañas andinas, neblina y nuestras primeras fotos juntos antes de cruzar el continente.",
       photos: [
         {
-          src: "./photos/bogota/01.jpg",
-          caption: "Subiendo a Monserrate entre la neblina de la mañana.",
-          date: "Día 1 · Bogotá"
+          src: "./photos/bogota/fav.jpg",
+          caption: "Nuestro favorito en Bogotá para abrir la aventura.",
+          date: "15 Feb 2024 · Bogotá"
         },
         {
-          src: "./photos/bogota/02.jpg",
-          caption: "Caminando por las calles de La Candelaria.",
-          date: "Día 2 · Bogotá"
+          src: "./photos/bogota/20240215_145907.jpg",
+          caption: "Recorriendo la ciudad en nuestra primera tarde.",
+          date: "15 Feb 2024 · Bogotá"
+        },
+        {
+          src: "./photos/bogota/20240215_170453.jpg",
+          caption: "Atardecer andino antes de seguir rumbo al norte.",
+          date: "15 Feb 2024 · Bogotá"
         }
       ]
     },
@@ -55,17 +52,23 @@ export const JOURNEY_DATA = {
       arX: -0.24,
       arY: -0.02,
       summary:
-        "Bajo el sol de Teotihuacán y recorriendo la Ciudad de México antes de volar hacia el norte.",
+        "Bajo el sol de Teotihuacán y recorriendo la Ciudad de México antes de volar hacia California.",
       photos: [
         {
-          src: "./photos/mexico/01.jpg",
-          caption: "Frente a las pirámides de Teotihuacán.",
-          date: "Ciudad de México"
+          src: "./photos/mexico/fav.jpg",
+          caption: "Nuestra postal favorita frente a las pirámides.",
+          date: "16 Feb 2024 · México"
         },
         {
-          src: "./photos/mexico/02.jpg",
-          caption: "Tarde de paseo y comida deliciosa en CDMX.",
-          date: "Ciudad de México"
+          src: "./photos/mexico/20240216_123509.jpg",
+          caption: "Caminando bajo el sol de Teotihuacán.",
+          date: "16 Feb 2024 · México"
+        },
+        {
+          src: "./photos/mexico/20240216_142108.mp4",
+          type: "video",
+          caption: "Video de recuerdo en nuestra visita a México.",
+          date: "16 Feb 2024 · México"
         }
       ]
     },
@@ -74,23 +77,28 @@ export const JOURNEY_DATA = {
       number: 3,
       city: "Hollywood",
       country: "Estados Unidos",
-      badge: "Parada 3 · Escala",
+      badge: "Parada 3 · California",
       u: 0.43,
       v: 0.47,
       arX: -0.07,
       arY: 0.02,
       summary:
-        "Entre palmeras y atardeceres dorados en California, la última escala antes de cruzar el Pacífico.",
+        "Entre palmeras y atardeceres dorados en Los Ángeles, la última escala antes de cruzar el Pacífico.",
       photos: [
         {
-          src: "./photos/hollywood/01.jpg",
-          caption: "Palmeras y sol dorado en Hollywood.",
-          date: "Los Ángeles, EE.UU."
+          src: "./photos/hollywood/fav.jpg",
+          caption: "Nuestra foto favorita en Hollywood.",
+          date: "18 Feb 2024 · Los Ángeles"
         },
         {
-          src: "./photos/hollywood/02.jpg",
-          caption: "Recorriendo el Paseo de la Fama antes del vuelo a Japón.",
-          date: "Los Ángeles, EE.UU."
+          src: "./photos/hollywood/20240218_164154.jpg",
+          caption: "Paseo de tarde por Los Ángeles.",
+          date: "18 Feb 2024 · Los Ángeles"
+        },
+        {
+          src: "./photos/hollywood/20240218_165436.jpg",
+          caption: "Últimos momentos en California rumbo a Japón.",
+          date: "18 Feb 2024 · Los Ángeles"
         }
       ]
     },
@@ -99,98 +107,38 @@ export const JOURNEY_DATA = {
       number: 4,
       city: "Tokio",
       country: "Japón",
-      badge: "Parada 4 · Japón en Otoño",
+      badge: "Parada 4 · Japón",
       u: 0.62,
       v: 0.52,
       arX: 0.12,
       arY: -0.015,
       summary:
-        "El corazón del viaje: hojas de otoño, templos, acuarios, parques temáticos y momentos inolvidables.",
-      subChapters: [
+        "El corazón del viaje: Hello Kitty, Naruto, el acuario, traje de samurái, Hachiko y días inolvidables en Tokio.",
+      photos: [
         {
-          id: "hello-kitty",
-          label: "Casa de Hello Kitty",
-          title: "Casa de Hello Kitty",
-          photos: [
-            {
-              src: "./photos/tokio/hello-kitty/01.jpg",
-              caption: "Visitando el mundo mágico de Hello Kitty en Tokio.",
-              date: "Tokio · Sanrio"
-            },
-            {
-              src: "./photos/tokio/hello-kitty/02.jpg",
-              caption: "Detalles adorables en cada rincón.",
-              date: "Tokio · Sanrio"
-            }
-          ]
+          src: "./photos/tokio/fav.jpg",
+          caption: "Nuestro recuerdo favorito en Japón.",
+          date: "Feb 2024 · Tokio"
         },
         {
-          id: "naruto",
-          label: "Parque de Naruto",
-          title: "Parque de Naruto",
-          photos: [
-            {
-              src: "./photos/tokio/naruto/01.jpg",
-              caption: "Aventuras en el parque temático de Naruto.",
-              date: "Tokio · Naruto"
-            },
-            {
-              src: "./photos/tokio/naruto/02.jpg",
-              caption: "Recuerdo frente a las esculturas de la aldea.",
-              date: "Tokio · Naruto"
-            }
-          ]
+          src: "./photos/tokio/20240220_182843.jpg",
+          caption: "Luces de la tarde en Tokio.",
+          date: "20 Feb 2024 · Tokio"
         },
         {
-          id: "acuario",
-          label: "Acuario",
-          title: "Acuario de Tokio",
-          photos: [
-            {
-              src: "./photos/tokio/acuario/01.jpg",
-              caption: "Luces azules y medusas flotando en el acuario.",
-              date: "Tokio · Acuario"
-            },
-            {
-              src: "./photos/tokio/acuario/02.jpg",
-              caption: "Un respiro tranquilo bajo el agua.",
-              date: "Tokio · Acuario"
-            }
-          ]
+          src: "./photos/tokio/20240228_155408.jpg",
+          caption: "Explorando la ciudad juntos.",
+          date: "28 Feb 2024 · Tokio"
         },
         {
-          id: "samurai",
-          label: "Samurái",
-          title: "Experiencia Samurái",
-          photos: [
-            {
-              src: "./photos/tokio/samurai/01.jpg",
-              caption: "Listos con la armadura tradicional de samurái.",
-              date: "Tokio · Samurái"
-            },
-            {
-              src: "./photos/tokio/samurai/02.jpg",
-              caption: "Posando para la foto oficial del viaje.",
-              date: "Tokio · Samurái"
-            }
-          ]
+          src: "./photos/tokio/IMG_5759.jpg",
+          caption: "Momento especial de nuestra ruta por Japón.",
+          date: "Feb 2024 · Tokio"
         },
         {
-          id: "hachiko",
-          label: "Hachiko",
-          title: "Estatua de Hachiko",
-          photos: [
-            {
-              src: "./photos/tokio/hachiko/01.jpg",
-              caption: "En Shibuya saludando al fiel Hachiko.",
-              date: "Tokio · Shibuya"
-            },
-            {
-              src: "./photos/tokio/hachiko/02.jpg",
-              caption: "Atardecer en el cruce más famoso del mundo.",
-              date: "Tokio · Shibuya"
-            }
-          ]
+          src: "./photos/tokio/IMG_6063.jpg",
+          caption: "Despidiendo nuestros días en Tokio.",
+          date: "Feb 2024 · Tokio"
         }
       ]
     },
@@ -208,14 +156,20 @@ export const JOURNEY_DATA = {
         "El broche de oro frente a la bahía, el Pan de Azúcar y el Cristo Redentor para despedir la vuelta al mundo.",
       photos: [
         {
-          src: "./photos/rio/01.jpg",
-          caption: "Vistas de la bahía y el Pan de Azúcar en Río.",
-          date: "Río de Janeiro, Brasil"
+          src: "./photos/rio/fav.jpg",
+          caption: "Nuestra postal favorita cerrando el viaje en Río.",
+          date: "3 Mar 2024 · Río de Janeiro"
         },
         {
-          src: "./photos/rio/02.jpg",
-          caption: "Cerrando el viaje con la energía de Brasil.",
-          date: "Río de Janeiro, Brasil"
+          src: "./photos/rio/20240303_120220.jpg",
+          caption: "Disfrutando de la vista y el calor de Brasil.",
+          date: "3 Mar 2024 · Río de Janeiro"
+        },
+        {
+          src: "./photos/rio/20240303_120246.mp4",
+          type: "video",
+          caption: "Video del último capítulo de nuestra vuelta al mundo.",
+          date: "3 Mar 2024 · Río de Janeiro"
         }
       ]
     }
@@ -234,8 +188,6 @@ export const JOURNEY_DATA = {
       "Cada vez que acerques tu teléfono a la esquina del cuadro, vas a poder volver a recorrer nuestras paradas juntos, desde Bogotá hasta Río, pasando por esos días mágicos en Tokio.",
       "Gracias por ser mi mejor compañera de aventuras. ¡Feliz Navidad!"
     ],
-    signature: "Con todo mi amor, tu hijo",
-    // Opcional: guarda un archivo MP3 en `web/audio/dedicatoria.mp3` para activar el reproductor de nota de voz
-    voiceNoteSrc: "./audio/dedicatoria.mp3"
+    signature: "Con todo mi amor, tu hijo"
   }
 };

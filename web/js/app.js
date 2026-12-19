@@ -1,10 +1,11 @@
-import { JOURNEY_DATA } from "./memories.js?v=6";
-import { ARExperience } from "./ar-scene.js?v=6";
+import { JOURNEY_DATA } from "./memories.js?v=7";
+import { ARExperience } from "./ar-scene.js?v=7";
 
 let arExperience = null;
 let currentView = "landing"; // "landing" | "ar" | "preview" | "archive"
 let heroTimer = null;
 let heroIdx = 0;
+let targetLostTimer = null;
 
 let lbItems = [];
 let lbIndex = 0;
@@ -185,22 +186,30 @@ function setTourButtonState(running) {
 
 function updateBottomBar(stop) {
   focusedStop = stop;
+  if (currentView !== "camera" && currentView !== "preview") {
+    arBottomHint.classList.add("hidden");
+    return;
+  }
+  arBottomHint.classList.remove("hidden");
   if (stop) {
-    arBottomHint.classList.remove("hidden");
     arOrbitHint.classList.add("hidden");
     arOpenAlbumBtn.textContent = `Ver ${stop.photos.length} fotos de ${stop.city} →`;
     arOpenAlbumBtn.classList.remove("hidden");
   } else if (currentView === "preview") {
-    arBottomHint.classList.remove("hidden");
     arOpenAlbumBtn.classList.add("hidden");
     arOrbitHint.classList.remove("hidden");
   } else {
-    arBottomHint.classList.add("hidden");
+    arOpenAlbumBtn.classList.add("hidden");
+    arOrbitHint.classList.add("hidden");
   }
 }
 
 /* --- NAVEGACIÓN --- */
 function hideAllViews() {
+  if (targetLostTimer) {
+    clearTimeout(targetLostTimer);
+    targetLostTimer = null;
+  }
   landingView.classList.add("hidden");
   arHud.classList.add("hidden");
   arView.classList.add("hidden");
@@ -235,8 +244,19 @@ function ensureARInstance() {
     },
     onOpenLetter: () => letterModal.classList.remove("hidden"),
     onShowcaseChange: (stop) => updateBottomBar(stop),
-    onTargetFound: () => scanGuide.classList.add("hidden"),
-    onTargetLost: () => scanGuide.classList.remove("hidden"),
+    onTargetFound: () => {
+      if (targetLostTimer) {
+        clearTimeout(targetLostTimer);
+        targetLostTimer = null;
+      }
+      scanGuide.classList.add("hidden");
+    },
+    onTargetLost: () => {
+      if (targetLostTimer) clearTimeout(targetLostTimer);
+      targetLostTimer = setTimeout(() => {
+        if (currentView === "camera") scanGuide.classList.remove("hidden");
+      }, 1500);
+    },
     onTourStateChange: (running) => setTourButtonState(running)
   });
   return arExperience;
@@ -263,10 +283,9 @@ async function startAR(mode) {
   arHud.classList.remove("hidden");
   setTourButtonState(false);
 
+  updateBottomBar(null);
   if (mode === "camera") {
     scanGuide.classList.remove("hidden");
-  } else {
-    updateBottomBar(null);
   }
 
   const engine = ensureARInstance();

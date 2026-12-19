@@ -46,6 +46,8 @@ export class ARExperience {
     this.scanBeam = null;
     this.scanActive = false;
     this.scanProgress = 0;
+    this.hasBloomedOnce = false;
+    this.lastLostAt = 0;
 
     this.airplane = null;
     this.tourRunning = false;
@@ -107,8 +109,11 @@ export class ARExperience {
       uiLoading: "no",
       uiScanning: "no",
       uiError: "no",
-      filterMinCF: 0.0001,
-      filterBeta: 0.001
+      maxTrack: 1,
+      warmupTolerance: 2,
+      missTolerance: 22,
+      filterMinCF: 0.0005,
+      filterBeta: 0.003
     });
 
     const { renderer, scene, camera } = this.mindarThree;
@@ -125,9 +130,23 @@ export class ARExperience {
 
     anchor.onTargetFound = () => {
       this.onTargetFound?.();
-      this.triggerScanBloom();
+      const awayMs = this.lastLostAt ? performance.now() - this.lastLostAt : Infinity;
+      if (!this.hasBloomedOnce || awayMs > 8000) {
+        this.hasBloomedOnce = true;
+        this.triggerScanBloom();
+      } else {
+        this.scanActive = false;
+        if (this.scanBeam) this.scanBeam.visible = false;
+        this.landmarks.forEach((lm) => {
+          lm.scaleY = 1;
+          lm.group.scale.y = 1;
+        });
+      }
     };
-    anchor.onTargetLost = () => this.onTargetLost?.();
+    anchor.onTargetLost = () => {
+      this.lastLostAt = performance.now();
+      this.onTargetLost?.();
+    };
 
     await this.mindarThree.start();
 
@@ -220,6 +239,8 @@ export class ARExperience {
     this.rootGroup = null;
     this.slabGroup = null;
     this.airplane = null;
+    this.hasBloomedOnce = false;
+    this.lastLostAt = 0;
   }
 
   _addLights(scene) {

@@ -187,15 +187,19 @@ body {
 }
 
 .ar-tour-btn {
-  min-height: 44px;
-  padding: 0 20px;
+  min-height: 48px;
+  min-width: 168px;
+  padding: 0 28px;
   border-radius: 2px;
   border: 1px solid var(--dark-hairline);
-  background: rgba(17, 17, 16, 0.72);
+  background: rgba(17, 17, 16, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--bg);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
+  letter-spacing: 0.02em;
   cursor: pointer;
 }
 
@@ -263,9 +267,11 @@ body {
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: max(20px, env(safe-area-inset-bottom));
+  bottom: max(28px, env(safe-area-inset-bottom));
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   z-index: 30;
   pointer-events: none;
 }

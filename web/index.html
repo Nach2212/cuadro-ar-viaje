@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=8" />
+  <link rel="stylesheet" href="./css/styles.css?v=9" />
   <script type="importmap">
     {
       "imports": {
@@ -73,7 +73,10 @@
     <div id="arBottomHint" class="ar-bottom-bar hidden">
       <span id="arOrbitHint" class="ar-hint-text hidden">Arrastra para girar en 3D · Toca una parada</span>
       <button id="arOpenAlbumBtn" class="ar-album-btn hidden"></button>
-      <button id="btnArTour" class="ar-tour-btn">Recorrer ruta</button>
+      <div class="ar-actions-row">
+        <button id="btnArPin" class="ar-pin-btn hidden">Fijar vista</button>
+        <button id="btnArTour" class="ar-tour-btn">Recorrer ruta</button>
+      </div>
     </div>
   </section>
 
@@ -162,6 +165,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=8"></script>
+  <script type="module" src="./js/app.js?v=9"></script>
 </body>
 </html>

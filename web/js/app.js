@@ -1,5 +1,55 @@
-import { JOURNEY_DATA } from "./memories.js?v=8";
-import { ARExperience } from "./ar-scene.js?v=8";
+import { JOURNEY_DATA } from "./memories.js?v=9";
+import { ARExperience } from "./ar-scene.js?v=9";
+
+// Arnés de cámara sintética SOLO en localhost (?testcam=1) para pruebas automatizadas reales de MindAR
+(function installLocalTestCameraIfRequested() {
+  const host = window.location.hostname;
+  if (host !== "localhost" && host !== "127.0.0.1") return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("testcam") !== "1") return;
+
+  const cv = document.createElement("canvas");
+  cv.width = 640;
+  cv.height = 480;
+  const ctx = cv.getContext("2d");
+  const targetImg = new Image();
+  targetImg.src = "./assets/target-cuadro.jpg";
+  let frame = 0;
+
+  function drawSyntheticCameraFrame() {
+    frame += 1;
+    ctx.fillStyle = "#26231f";
+    ctx.fillRect(0, 0, 640, 480);
+
+    if (targetImg.complete && targetImg.naturalWidth > 0) {
+      // Micro-temblor de mano realista + destello/salto aislado cada 75 frames para probar el anti-saltos
+      const spike = frame % 75 === 0 ? 14 : 0;
+      const jx = Math.sin(frame * 0.23) * 2.2 + spike;
+      const jy = Math.cos(frame * 0.19) * 1.8 - spike * 0.6;
+      const w = 456;
+      const h = 342;
+      const x = (640 - w) * 0.5 + jx;
+      const y = (480 - h) * 0.5 + jy;
+
+      ctx.fillStyle = "#171513";
+      ctx.fillRect(x - 10, y - 10, w + 20, h + 20);
+      ctx.drawImage(targetImg, x, y, w, h);
+
+      // Reflejo diagonal suave simulando el vidrio del marco
+      const glare = ctx.createLinearGradient(x, y, x + w, y + h);
+      glare.addColorStop(0, "rgba(255,255,255,0)");
+      glare.addColorStop(0.48, "rgba(255,255,255,0.08)");
+      glare.addColorStop(0.55, "rgba(255,255,255,0)");
+      ctx.fillStyle = glare;
+      ctx.fillRect(x, y, w, h);
+    }
+    requestAnimationFrame(drawSyntheticCameraFrame);
+  }
+  drawSyntheticCameraFrame();
+
+  if (!navigator.mediaDevices) navigator.mediaDevices = {};
+  navigator.mediaDevices.getUserMedia = async () => cv.captureStream(30);
+})();
 
 let arExperience = null;
 let currentView = "landing"; // "landing" | "camera" | "preview" | "archive"
@@ -19,6 +69,7 @@ const archiveView = document.getElementById("archiveView");
 
 const heroPhoto = document.getElementById("heroPhoto");
 const btnArTour = document.getElementById("btnArTour");
+const btnArPin = document.getElementById("btnArPin");
 const arTrackBadge = document.getElementById("arTrackBadge");
 const arTrackText = document.getElementById("arTrackText");
 const scanGuide = document.getElementById("scanGuide");
@@ -187,15 +238,25 @@ function setTourButtonState(running) {
   btnArTour.classList.toggle("active", running);
 }
 
+function setPinButtonState(pinned) {
+  btnArPin.textContent = pinned ? "Soltar vista" : "Fijar vista";
+  btnArPin.classList.toggle("active", pinned);
+  if (currentView === "camera") {
+    arTrackBadge.classList.toggle("locked", pinned || targetLocked);
+    arTrackText.textContent = pinned ? "Vista fijada" : targetLocked ? "Cuadro fijado" : "Buscando cuadro";
+  }
+}
+
 function setTrackBadgeState(locked) {
   targetLocked = locked;
   if (currentView !== "camera") {
     arTrackBadge.classList.add("hidden");
     return;
   }
+  const pinned = Boolean(arExperience?.isViewPinned());
   arTrackBadge.classList.remove("hidden");
-  arTrackBadge.classList.toggle("locked", locked);
-  arTrackText.textContent = locked ? "Cuadro fijado" : "Buscando cuadro";
+  arTrackBadge.classList.toggle("locked", locked || pinned);
+  arTrackText.textContent = pinned ? "Vista fijada" : locked ? "Cuadro fijado" : "Buscando cuadro";
 }
 
 function updateBottomBar(stop) {
@@ -204,11 +265,14 @@ function updateBottomBar(stop) {
     arBottomHint.classList.add("hidden");
     return;
   }
-  if (currentView === "camera" && !targetLocked) {
-    arBottomHint.classList.add("hidden");
-    return;
-  }
   arBottomHint.classList.remove("hidden");
+
+  if (currentView === "camera") {
+    btnArPin.classList.remove("hidden");
+  } else {
+    btnArPin.classList.add("hidden");
+  }
+
   if (stop) {
     arOrbitHint.classList.add("hidden");
     arOpenAlbumBtn.textContent = `Ver ${stop.photos.length} fotos de ${stop.city} →`;
@@ -283,7 +347,11 @@ function ensureARInstance() {
         }
       }, 420);
     },
-    onTourStateChange: (running) => setTourButtonState(running)
+    onTourStateChange: (running) => setTourButtonState(running),
+    onPinStateChange: (pinned) => {
+      setPinButtonState(pinned);
+      if (pinned) scanGuide.classList.add("hidden");
+    }
   });
   return arExperience;
 }
@@ -308,6 +376,7 @@ async function startAR(mode) {
   arView.classList.remove("hidden");
   arHud.classList.remove("hidden");
   setTourButtonState(false);
+  setPinButtonState(false);
 
   if (mode === "camera") {
     setTrackBadgeState(false);
@@ -338,7 +407,14 @@ document.getElementById("btnArBack").onclick = showLanding;
 document.getElementById("btnArchiveBack").onclick = showLanding;
 document.getElementById("btnArchiveToAR").onclick = () => startAR("camera");
 
+btnArPin.onclick = () => {
+  arExperience?.togglePinView();
+};
+
 btnArTour.onclick = () => {
+  if (currentView === "camera" && !targetLocked && !arExperience?.isViewPinned()) {
+    arExperience?.setPinView(true);
+  }
   arExperience?.toggleTour();
 };
 

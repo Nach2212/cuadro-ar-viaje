@@ -1,5 +1,5 @@
-import { JOURNEY_DATA } from "./memories.js?v=10";
-import { ARExperience } from "./ar-scene.js?v=10";
+import { JOURNEY_DATA } from "./memories.js?v=11";
+import { ARExperience } from "./ar-scene.js?v=11";
 
 // Arnés de cámara sintética SOLO en localhost (?testcam=1) para pruebas automatizadas reales de MindAR
 (function installLocalTestCameraIfRequested() {
@@ -57,6 +57,7 @@ let heroTimer = null;
 let heroIdx = 0;
 let targetLostTimer = null;
 let targetLocked = false;
+let archiveBuilt = false;
 
 let lbItems = [];
 let lbIndex = 0;
@@ -163,13 +164,18 @@ function buildArchiveLookbook() {
         vid.src = item.src;
         vid.controls = true;
         vid.playsInline = true;
-        vid.preload = "metadata";
+        // Evitar descarga de decenas de MB de video hasta que el usuario pulse reproducir
+        vid.preload = "none";
+        if (stop.photos[0]?.src && !stop.photos[0].src.toLowerCase().endsWith(".mp4")) {
+          vid.poster = stop.photos[0].src;
+        }
         wrap.appendChild(vid);
       } else {
         const img = document.createElement("img");
         img.src = item.src;
         img.alt = stop.city;
         img.loading = "lazy";
+        img.decoding = "async";
         img.onclick = () => openLightbox(stop.photos, idx);
         wrap.appendChild(img);
       }
@@ -294,6 +300,10 @@ function showLanding() {
 
 function showArchive() {
   hideAllViews();
+  if (!archiveBuilt) {
+    buildArchiveLookbook();
+    archiveBuilt = true;
+  }
   currentView = "archive";
   archiveView.classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -337,19 +347,6 @@ function ensureARInstance() {
 }
 
 async function startAR(mode) {
-  if (mode === "camera") {
-    try {
-      const check = await fetch("./assets/target.mind", { method: "HEAD" });
-      if (!check.ok) {
-        missingTargetModal.classList.remove("hidden");
-        return;
-      }
-    } catch {
-      missingTargetModal.classList.remove("hidden");
-      return;
-    }
-  }
-
   hideAllViews();
   currentView = mode; // "camera" | "preview"
   document.body.style.overflow = "hidden";
@@ -438,4 +435,9 @@ document.addEventListener("keydown", (e) => {
 
 initTexts();
 startHeroRotation();
-buildArchiveLookbook();
+
+// Pre-cargar modelos 3D, miniaturas y target.mind en segundo plano sin bloquear la portada
+const scheduleWarmup = window.requestIdleCallback || ((cb) => setTimeout(cb, 650));
+scheduleWarmup(() => {
+  ARExperience.preloadAssets(JOURNEY_DATA);
+});

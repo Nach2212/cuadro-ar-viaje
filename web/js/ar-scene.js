@@ -1,6 +1,104 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MindARThree } from "mind-ar-image-three";
+
+const GLB_URLS = [
+  "./models/bogota_toucan.glb",
+  "./models/bogota_coffee.glb",
+  "./models/mexico.glb",
+  "./models/hollywood_camera.glb",
+  "./models/tokio_torii.glb",
+  "./models/tokio_shiba.glb",
+  "./models/rio.glb",
+  "./models/airplane.glb"
+];
+
+// Caché en memoria de plantillas GLB ya fusionadas por material (0 ms al reabrir AR)
+const GLB_TEMPLATE_CACHE = new Map();
+const SHARED_GLTF_LOADER = new GLTFLoader();
+
+function toThumbSrc(src) {
+  return typeof src === "string" && src.startsWith("./photos/")
+    ? src.replace("./photos/", "./photos/thumbs/")
+    : src;
+}
+
+/**
+ * Fusiona sub-mallas estáticas que comparten material en una sola geometría por material.
+ * Reduce ~1.580 draw calls/frame (mexico.glb + rio.glb + tokio_torii.glb) a ~18 draw calls/frame.
+ */
+function batchStaticGlbScene(rootScene) {
+  let hasSkinned = false;
+  const meshes = [];
+  rootScene.traverse((node) => {
+    if (node.isSkinnedMesh || node.morphTargetInfluences?.length) hasSkinned = true;
+    else if (node.isMesh && node.geometry && !Array.isArray(node.material)) meshes.push(node);
+  });
+
+  if (hasSkinned || meshes.length <= 4) return rootScene;
+
+  try {
+    rootScene.updateMatrixWorld(true);
+    const invRoot = rootScene.matrixWorld.clone().invert();
+    const buckets = new Map();
+
+    for (const mesh of meshes) {
+      let geo = mesh.geometry.clone();
+      if (geo.index) geo = geo.toNonIndexed();
+
+      const relMat = invRoot.clone().multiply(mesh.matrixWorld);
+      geo.applyMatrix4(relMat);
+
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+
+      const hasUv = Boolean(geo.attributes.uv);
+      const hasColor = Boolean(geo.attributes.color);
+      for (const attrName of Object.keys(geo.attributes)) {
+        if (
+          attrName !== "position" &&
+          attrName !== "normal" &&
+          attrName !== "uv" &&
+          attrName !== "color"
+        ) {
+          geo.deleteAttribute(attrName);
+        }
+      }
+
+      const key = `${mesh.material.uuid}|${hasUv ? 1 : 0}|${hasColor ? 1 : 0}`;
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = { material: mesh.material, geos: [] };
+        buckets.set(key, bucket);
+      }
+      bucket.geos.push(geo);
+    }
+
+    const batchedRoot = new THREE.Group();
+    for (const { material, geos } of buckets.values()) {
+      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+      if (!merged) return rootScene;
+      if (geos.length > 1) geos.forEach((g) => g.dispose());
+      batchedRoot.add(new THREE.Mesh(merged, material));
+    }
+    return batchedRoot;
+  } catch {
+    return rootScene;
+  }
+}
+
+function loadCachedGlbTemplate(url) {
+  if (!GLB_TEMPLATE_CACHE.has(url)) {
+    const promise = SHARED_GLTF_LOADER.loadAsync(url)
+      .then((gltf) => batchStaticGlbScene(gltf.scene))
+      .catch((err) => {
+        GLB_TEMPLATE_CACHE.delete(url);
+        throw err;
+      });
+    GLB_TEMPLATE_CACHE.set(url, promise);
+  }
+  return GLB_TEMPLATE_CACHE.get(url);
+}
 
 /**
  * Motor WebAR espacial unificado (Three.js + GLTFLoader + MindAR):
@@ -99,6 +197,35 @@ export class ARExperience {
     this._onResize = this._handleResize.bind(this);
   }
 
+  static preloadAssets(journeyData) {
+    // Pre-calentar target.mind, cuadro base, modelos 3D fusionados y miniaturas 512px en segundo plano
+    fetch("./assets/target.mind", { cache: "force-cache" }).catch(() => {});
+    const bgImg = new Image();
+    bgImg.src = "./assets/target-cuadro.jpg";
+
+    GLB_URLS.forEach((url) => {
+      loadCachedGlbTemplate(url).catch(() => {});
+    });
+
+    const thumbIndices = {
+      bogota: [0, 1],
+      mexico: [0, 1],
+      hollywood: [0, 1],
+      tokio: [0, 3],
+      rio: [0, 1]
+    };
+    journeyData?.stops?.forEach((stop) => {
+      (thumbIndices[stop.id] || [0]).forEach((idx) => {
+        const item = stop.photos?.[idx];
+        if (item?.src) {
+          const im = new Image();
+          im.decoding = "async";
+          im.src = toThumbSrc(item.src);
+        }
+      });
+    });
+  }
+
   async start(mode = "camera") {
     if (this.running || this.mindarThree) this.stop();
 
@@ -146,6 +273,8 @@ export class ARExperience {
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
+    // Limitar DPR a 2x en móviles Retina (3x) ahorra 55% de fill-rate GPU sin pérdida visual
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this._addLights(scene);
@@ -694,16 +823,21 @@ export class ARExperience {
       cardGroup.add(shadow, frameMesh);
       root.add(cardGroup);
 
-      // Cargar la fotografía real del viaje con recorte limpio y marco de papel algodón
+      // Cargar miniatura optimizada 512px (~35 KB) con fallback automático al original
       const img = new Image();
       img.crossOrigin = "anonymous";
+      img.decoding = "async";
+      const thumbUrl = toThumbSrc(photoItem.src);
       img.onload = () => {
         if (!this.running) return;
         const realTex = this._composeMiniPhotoTexture(img, slot.w / slot.h, stop.city, maxAniso);
         frontMat.map = realTex;
         frontMat.needsUpdate = true;
       };
-      img.src = photoItem.src;
+      img.onerror = () => {
+        if (img.src !== photoItem.src) img.src = photoItem.src;
+      };
+      img.src = thumbUrl;
 
       this.photoCards.push({
         group: cardGroup,
@@ -868,8 +1002,8 @@ export class ARExperience {
   }
 
   async _loadGlb(url) {
-    const gltf = await this.gltfLoader.loadAsync(url);
-    return gltf.scene;
+    const template = await loadCachedGlbTemplate(url);
+    return template.clone(true);
   }
 
   _createContactShadowTexture() {
@@ -960,58 +1094,49 @@ export class ARExperience {
 
       if (!this.running || sid !== this.sessionId) return;
 
-      // 1. Bogotá — Tucán colombiano grande + taza de café
+      // 1. Bogotá — Tucán colombiano grande + taza de café (el hit-sphere del anchor gestiona el toque en O(1))
       const mToucan = this._normalizeModel(toucan, 0.175);
       mToucan.position.set(-0.014, 0, 0.002);
       mToucan.rotation.y = 0.45;
-      this._registerClickable(mToucan, "selectStop", "bogota");
       anchors.bogota.add(mToucan);
 
       const mCoffee = this._normalizeModel(coffee, 0.082);
       mCoffee.position.set(0.038, 0, 0.010);
       mCoffee.rotation.y = -0.3;
-      this._registerClickable(mCoffee, "selectStop", "bogota");
       anchors.bogota.add(mCoffee);
 
       // 2. México — Pirámide Maya monumental
       const mMexico = this._normalizeModel(mexico, 0.205);
       mMexico.rotation.y = 0.35;
-      this._registerClickable(mMexico, "selectStop", "mexico");
       anchors.mexico.add(mMexico);
 
       // 3. Los Ángeles — Monumento 3D HOLLYWOOD + cámara de cine
       const mHollywoodSign = this._buildHollywoodSign();
-      this._registerClickable(mHollywoodSign, "selectStop", "hollywood");
       anchors.hollywood.add(mHollywoodSign);
 
       const mCamera = this._normalizeModel(cameraModel, 0.062);
       mCamera.position.set(0.068, 0, 0.018);
       mCamera.rotation.y = -0.55;
-      this._registerClickable(mCamera, "selectStop", "hollywood");
       anchors.hollywood.add(mCamera);
 
       // 4. Tokio — Puerta Torii grande con faroles + Hachiko Shiba Inu
       const mTorii = this._normalizeModel(torii, 0.205);
       mTorii.position.set(-0.012, 0, 0.002);
-      this._registerClickable(mTorii, "selectStop", "tokio");
       anchors.tokio.add(mTorii);
 
       const mShiba = this._normalizeModel(shiba, 0.088);
       mShiba.position.set(0.055, 0, 0.012);
       mShiba.rotation.y = -0.35;
-      this._registerClickable(mShiba, "selectStop", "tokio");
       anchors.tokio.add(mShiba);
 
       // 5. Río de Janeiro — Bahía + estatua 3D monumental del Cristo Redentor
       const mRio = this._normalizeModel(rio, 0.225);
       mRio.scale.y = 1.48;
       mRio.rotation.y = Math.PI - 0.25;
-      this._registerClickable(mRio, "selectStop", "rio");
       anchors.rio.add(mRio);
 
       const mCristo = this._buildCristoRedentor();
       mCristo.position.set(0.048, 0.042, -0.002);
-      this._registerClickable(mCristo, "selectStop", "rio");
       anchors.rio.add(mCristo);
 
       // 6. Avión 3D posado sobre el emblema del avión ("Abrir carta") en la esquina superior derecha
@@ -1019,7 +1144,6 @@ export class ARExperience {
         const mPlane = this._normalizeModel(plane, 0.095);
         mPlane.rotation.set(-0.18, -Math.PI * 0.36, 0.22);
         mPlane.position.set(0, -0.012, 0.006);
-        this._registerClickable(mPlane, "openLetter", null);
         this.letterAirplaneGroup.add(mPlane);
       }
     } catch (err) {

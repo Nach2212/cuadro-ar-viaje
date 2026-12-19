@@ -8,8 +8,9 @@
   <title>Bogotá · México · Los Ángeles · Tokio · Río</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=10" />
+  <link rel="stylesheet" href="./css/styles.css?v=11" />
   <script type="importmap">
     {
       "imports": {
@@ -19,6 +20,10 @@
       }
     }
   </script>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js" />
 </head>
 <body>
   <!-- 1. PORTADA MOBILE-FIRST (SIN IMAGEN DEL CUADRO, SIN 2024, SIN "NUESTRO VIAJE") -->
@@ -29,7 +34,7 @@
       </header>
 
       <div class="hero-photo-stage">
-        <img id="heroPhoto" src="./photos/tokio/fav.jpg" alt="Fotografía del viaje" class="hero-photo" />
+        <img id="heroPhoto" src="./photos/tokio/fav.jpg" alt="Fotografía del viaje" class="hero-photo" fetchpriority="high" decoding="async" />
       </div>
 
       <div class="landing-bottom">
@@ -164,6 +169,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=10"></script>
+  <script type="module" src="./js/app.js?v=11"></script>
 </body>
 </html>

@@ -171,10 +171,10 @@ export const JOURNEY_DATA = {
     hanko: "愛",
     title: "Feliz Navidad, Mamá",
     paragraphs: [
-      "Quise regalarte este cuadro porque hay viajes que no caben en un álbum cerrado: merecen estar colgados todos los días en la pared.",
-      "Cada vez que acerques tu teléfono a la esquina del cuadro, vas a poder volver a recorrer nuestras paradas juntos, desde Bogotá hasta Río, pasando por esos días en Tokio.",
-      "Gracias por ser mi mejor compañera de aventuras. ¡Feliz Navidad!"
+      "Te hice este cuadro para que este viaje no quedara guardado solo en el teléfono, sino a la vista todos los días en la casa.",
+      "Cada vez que acerques tu celular a la esquina del cuadro vas a poder volver a mirar nuestras fotos y recuerdos juntos, desde Bogotá y México hasta Tokio y Río.",
+      "Gracias por todo lo que haces siempre por mí y por haber compartido este tremendo viaje conmigo. ¡Feliz Navidad!"
     ],
-    signature: "Con todo mi cariño, tu hijo"
+    signature: "Te quiero mucho"
   }
 };

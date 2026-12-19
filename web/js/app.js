@@ -1,5 +1,5 @@
-import { JOURNEY_DATA } from "./memories.js?v=9";
-import { ARExperience } from "./ar-scene.js?v=9";
+import { JOURNEY_DATA } from "./memories.js?v=10";
+import { ARExperience } from "./ar-scene.js?v=10";
 
 // Arnés de cámara sintética SOLO en localhost (?testcam=1) para pruebas automatizadas reales de MindAR
 (function installLocalTestCameraIfRequested() {
@@ -60,7 +60,6 @@ let targetLocked = false;
 
 let lbItems = [];
 let lbIndex = 0;
-let focusedStop = null;
 
 const landingView = document.getElementById("landingView");
 const arHud = document.getElementById("arHud");
@@ -68,14 +67,13 @@ const arView = document.getElementById("arView");
 const archiveView = document.getElementById("archiveView");
 
 const heroPhoto = document.getElementById("heroPhoto");
-const btnArTour = document.getElementById("btnArTour");
+const btnArLetter = document.getElementById("btnArLetter");
 const btnArPin = document.getElementById("btnArPin");
 const arTrackBadge = document.getElementById("arTrackBadge");
 const arTrackText = document.getElementById("arTrackText");
 const scanGuide = document.getElementById("scanGuide");
 const arBottomHint = document.getElementById("arBottomHint");
 const arOrbitHint = document.getElementById("arOrbitHint");
-const arOpenAlbumBtn = document.getElementById("arOpenAlbumBtn");
 
 const lightboxModal = document.getElementById("lightboxModal");
 const lbImg = document.getElementById("lbImg");
@@ -233,11 +231,6 @@ function closeLightbox() {
   lightboxModal.classList.add("hidden");
 }
 
-function setTourButtonState(running) {
-  btnArTour.textContent = running ? "Detener recorrido" : "Recorrer ruta";
-  btnArTour.classList.toggle("active", running);
-}
-
 function setPinButtonState(pinned) {
   btnArPin.textContent = pinned ? "Soltar vista" : "Fijar vista";
   btnArPin.classList.toggle("active", pinned);
@@ -259,8 +252,7 @@ function setTrackBadgeState(locked) {
   arTrackText.textContent = pinned ? "Vista fijada" : locked ? "Cuadro fijado" : "Buscando cuadro";
 }
 
-function updateBottomBar(stop) {
-  focusedStop = stop;
+function updateBottomBar() {
   if (currentView !== "camera" && currentView !== "preview") {
     arBottomHint.classList.add("hidden");
     return;
@@ -269,20 +261,10 @@ function updateBottomBar(stop) {
 
   if (currentView === "camera") {
     btnArPin.classList.remove("hidden");
+    arOrbitHint.classList.add("hidden");
   } else {
     btnArPin.classList.add("hidden");
-  }
-
-  if (stop) {
-    arOrbitHint.classList.add("hidden");
-    arOpenAlbumBtn.textContent = `Ver ${stop.photos.length} fotos de ${stop.city} →`;
-    arOpenAlbumBtn.classList.remove("hidden");
-  } else if (currentView === "preview") {
-    arOpenAlbumBtn.classList.add("hidden");
     arOrbitHint.classList.remove("hidden");
-  } else {
-    arOpenAlbumBtn.classList.add("hidden");
-    arOrbitHint.classList.add("hidden");
   }
 }
 
@@ -322,12 +304,11 @@ function ensureARInstance() {
   arExperience = new ARExperience({
     container: document.getElementById("ar-container"),
     journeyData: JOURNEY_DATA,
-    onOpenGallery: (stopId) => {
+    onOpenGallery: (stopId, photoIndex = 0) => {
       const stop = JOURNEY_DATA.stops.find((s) => s.id === stopId);
-      if (stop) openLightbox(stop.photos, 0);
+      if (stop) openLightbox(stop.photos, photoIndex);
     },
     onOpenLetter: () => letterModal.classList.remove("hidden"),
-    onShowcaseChange: (stop) => updateBottomBar(stop),
     onTargetFound: () => {
       if (targetLostTimer) {
         clearTimeout(targetLostTimer);
@@ -335,7 +316,7 @@ function ensureARInstance() {
       }
       setTrackBadgeState(true);
       scanGuide.classList.add("hidden");
-      updateBottomBar(focusedStop);
+      updateBottomBar();
     },
     onTargetLost: () => {
       if (targetLostTimer) clearTimeout(targetLostTimer);
@@ -343,11 +324,10 @@ function ensureARInstance() {
         if (currentView === "camera") {
           setTrackBadgeState(false);
           scanGuide.classList.remove("hidden");
-          updateBottomBar(null);
+          updateBottomBar();
         }
       }, 420);
     },
-    onTourStateChange: (running) => setTourButtonState(running),
     onPinStateChange: (pinned) => {
       setPinButtonState(pinned);
       if (pinned) scanGuide.classList.add("hidden");
@@ -375,16 +355,15 @@ async function startAR(mode) {
   document.body.style.overflow = "hidden";
   arView.classList.remove("hidden");
   arHud.classList.remove("hidden");
-  setTourButtonState(false);
   setPinButtonState(false);
 
   if (mode === "camera") {
     setTrackBadgeState(false);
     scanGuide.classList.remove("hidden");
-    updateBottomBar(null);
+    updateBottomBar();
   } else {
     arTrackBadge.classList.add("hidden");
-    updateBottomBar(null);
+    updateBottomBar();
   }
 
   const engine = ensureARInstance();
@@ -411,17 +390,15 @@ btnArPin.onclick = () => {
   arExperience?.togglePinView();
 };
 
-btnArTour.onclick = () => {
+btnArLetter.onclick = () => {
   if (currentView === "camera" && !targetLocked && !arExperience?.isViewPinned()) {
     arExperience?.setPinView(true);
   }
-  arExperience?.toggleTour();
-};
-
-arOpenAlbumBtn.onclick = () => {
-  if (!focusedStop) return;
-  arExperience?.stopTour();
-  openLightbox(focusedStop.photos, 0);
+  if (arExperience) {
+    arExperience.triggerOpenLetter();
+  } else {
+    letterModal.classList.remove("hidden");
+  }
 };
 
 document.getElementById("btnCloseLightbox").onclick = closeLightbox;

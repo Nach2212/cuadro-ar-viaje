@@ -4,12 +4,12 @@ import { MindARThree } from "mind-ar-image-three";
 
 /**
  * Motor WebAR espacial unificado (Three.js + GLTFLoader + MindAR):
- * - Carga de modelos .glb protegida por sessionId (garantiza aparición al 100% en modo cámara AR)
- * - Estabilizador anti-saltos de 3 capas:
- *   1) Pre-filtro MindAR en escala real de milisegundos (filterMinCF=0.0008, filterBeta=120)
- *   2) Filtro de mediana temporal (3 muestras CV) + zona muerta magnética + limitador físico de velocidad (slew-rate)
- *   3) Modo "Fijar vista" (holograma centrado inmune a reflejos o movimiento de brazo)
- * - Monumentos grandes y protagonistas + Cristo Redentor 3D esculpido sobre Río + avión 3D en vuelo continuo con estela
+ * - Carga de modelos .glb protegida por sessionId (100% confiable en cámara AR real)
+ * - Estabilizador anti-saltos de 3 capas (mediana CV de 3 muestras + zona muerta magnética + slew-rate + Fijar vista)
+ * - 5 monumentos 3D grandes sobre el eje central del cuadro (incluyendo Cristo Redentor 3D en Río)
+ * - Constelación fotográfica espacial: las fotografías reales de cada país van apareciendo progresivamente
+ *   arriba y abajo de su monumento correspondiente (sin ventanas flotantes intermedias)
+ * - Emblema 3D del avión en la esquina superior derecha vinculado a "Abrir carta"
  */
 export class ARExperience {
   constructor({
@@ -17,20 +17,16 @@ export class ARExperience {
     journeyData,
     onOpenGallery,
     onOpenLetter,
-    onShowcaseChange,
     onTargetFound,
     onTargetLost,
-    onTourStateChange,
     onPinStateChange
   }) {
     this.container = container;
     this.journeyData = journeyData;
     this.onOpenGallery = onOpenGallery;
     this.onOpenLetter = onOpenLetter;
-    this.onShowcaseChange = onShowcaseChange;
     this.onTargetFound = onTargetFound;
     this.onTargetLost = onTargetLost;
-    this.onTourStateChange = onTourStateChange;
     this.onPinStateChange = onPinStateChange;
 
     this.mode = null; // "camera" | "preview"
@@ -46,14 +42,14 @@ export class ARExperience {
     this.pinnedBackdrop = null;
     this.gltfLoader = new GLTFLoader();
 
-    // Estabilizador anti-saltos (mediana CV + zona muerta magnética + slew-rate + hold por reflejo)
+    // Estabilizador anti-saltos (mediana CV + zona muerta magnética + slew-rate + retención por reflejo)
     this.isTrackingTarget = false;
     this.poseInitialized = false;
     this.isPinned = false;
     this.holdLostTimer = 0;
     this.holdGraceSeconds = 1.15;
 
-    this.cvBuffer = []; // últimas 3 muestras CV [{ pos, quat, scale }]
+    this.cvBuffer = [];
     this.filteredTargetPos = new THREE.Vector3();
     this.filteredTargetQuat = new THREE.Quaternion();
     this.filteredTargetScale = new THREE.Vector3(1, 1, 1);
@@ -65,49 +61,29 @@ export class ARExperience {
     this._rawPos = new THREE.Vector3();
     this._rawQuat = new THREE.Quaternion();
     this._rawScale = new THREE.Vector3(1, 1, 1);
-    this._stepDelta = new THREE.Vector3();
-    this._lookMat = new THREE.Matrix4();
-    this._localUp = new THREE.Vector3(0, 0.72, 0.69).normalize();
 
     this.clickableMeshes = [];
     this.landmarks = [];
+    this.photoCards = [];
+    this.disposableTextures = [];
     this.beacons = [];
     this.leaves = [];
-    this.segmentCurves = [];
-    this.fullFlightCurve = null;
-    this.flightGuideMat = null;
 
-    // Avión 3D siempre activo (vuelo ambiental continuo + tour guiado) y estela luminosa
-    this.airplane = null;
-    this.ambientProgress = 0.08;
-    this.contrailGeo = null;
-    this.contrailMat = null;
-    this.contrailMesh = null;
-    this.contrailPointsCount = 26;
+    // Avión 3D de la esquina superior derecha ("Abrir carta")
+    this.letterAirplaneGroup = null;
+    this.airplaneBasePos = new THREE.Vector3(0.385, 0.165, 0.026);
+    this.letterAnimActive = false;
+    this.letterAnimTimer = 0;
 
     this.scanBeam = null;
     this.scanActive = false;
     this.scanProgress = 0;
+    this.revealElapsed = 0;
     this.hasBloomedOnce = false;
     this.lastLostAt = 0;
 
-    this.tourRunning = false;
-    this.tourPhase = "idle"; // "idle" | "dwell" | "glide" | "toPlane"
-    this.tourSegIndex = 0;
-    this.tourPhaseTimer = 0;
-
-    this.slabTextures = new Map();
-    this.slabGroup = null;
-    this.slabMesh = null;
-    this.slabFrontMat = null;
-    this.slabOrigin = new THREE.Vector3(0, 0, 0.02);
-    this.slabTarget = new THREE.Vector3(0, 0.05, 0.115);
-    this.slabProgress = 0;
-    this.slabOpen = false;
-    this.activeStopId = null;
-
-    this.orbitTarget = { x: 0.07, y: 0.04 };
-    this.orbitCurrent = { x: 0.07, y: 0.04 };
+    this.orbitTarget = { x: 0.05, y: 0.02 };
+    this.orbitCurrent = { x: 0.05, y: 0.02 };
     this.previewDistance = 1.48;
     this.isDragging = false;
     this.dragMoved = false;
@@ -181,7 +157,6 @@ export class ARExperience {
     this.rootGroup.visible = false;
     scene.add(this.rootGroup);
 
-    // Lienzo del cuadro sutil visible solo cuando el usuario activa "Fijar vista"
     this._buildPinnedBackdrop(this.rootGroup);
     this._buildDiorama(this.rootGroup, false, sid);
 
@@ -194,11 +169,10 @@ export class ARExperience {
       this.isTrackingTarget = true;
       this.holdLostTimer = 0;
       if (this.isPinned) return;
+
       const now = performance.now();
       const awayMs = this.lastLostAt ? now - this.lastLostAt : Infinity;
 
-      // Solo fijar de golpe en la primera detección absoluta o tras > 5s fuera;
-      // si hubo un corte breve por reflejo, el limitador slew-rate converge suavemente sin salto.
       if (!this.poseInitialized || awayMs > 5000) {
         this.cvBuffer = [];
         this._ingestCvMeasurement(true);
@@ -211,12 +185,7 @@ export class ARExperience {
         this.hasBloomedOnce = true;
         this.triggerScanBloom();
       } else {
-        this.scanActive = false;
-        if (this.scanBeam) this.scanBeam.visible = false;
-        this.landmarks.forEach((lm) => {
-          lm.scaleY = 1;
-          lm.group.scale.y = 1;
-        });
+        this._showAllImmediately();
       }
     };
 
@@ -224,7 +193,6 @@ export class ARExperience {
       this.isTrackingTarget = false;
       this.lastLostAt = performance.now();
       this.holdLostTimer = 0;
-      // Si la vista está fijada manualmente, nunca se pierde
       if (this.isPinned) return;
     };
 
@@ -248,7 +216,6 @@ export class ARExperience {
     if (!this.mindarAnchor?.group) return;
     this.mindarAnchor.group.matrix.decompose(this._rawPos, this._rawQuat, this._rawScale);
 
-    // Descartar matrices corruptas o invertidas detrás de cámara
     if (
       !Number.isFinite(this._rawPos.x) ||
       !Number.isFinite(this._rawPos.y) ||
@@ -290,15 +257,12 @@ export class ARExperience {
       return;
     }
 
-    // Mediana componente a componente de las últimas 3 lecturas CV:
-    // cualquier salto aislado de 1 frame por reflejo en el vidrio queda descartado al 100%.
     const [s0, s1, s2] = this.cvBuffer;
     const mx = this._median3(s0.pos.x, s1.pos.x, s2.pos.x);
     const my = this._median3(s0.pos.y, s1.pos.y, s2.pos.y);
     const mz = this._median3(s0.pos.z, s1.pos.z, s2.pos.z);
     const ms = this._median3(s0.scale, s1.scale, s2.scale);
 
-    // Elegir el cuaternión más cercano al consenso entre las 3 muestras (rechazo de outlier angular)
     const d0 = s0.quat.angleTo(s1.quat) + s0.quat.angleTo(s2.quat);
     const d1 = s1.quat.angleTo(s0.quat) + s1.quat.angleTo(s2.quat);
     const d2 = s2.quat.angleTo(s0.quat) + s2.quat.angleTo(s1.quat);
@@ -325,6 +289,21 @@ export class ARExperience {
     this.rootGroup.updateMatrixWorld(true);
   }
 
+  _showAllImmediately() {
+    this.scanActive = false;
+    this.revealElapsed = 10;
+    if (this.scanBeam) this.scanBeam.visible = false;
+    this.landmarks.forEach((lm) => {
+      lm.scaleY = 1;
+      lm.group.scale.y = 1;
+    });
+    this.photoCards.forEach((pc) => {
+      pc.progress = 1;
+      pc.group.scale.setScalar(1);
+      pc.group.position.z = pc.targetZ;
+    });
+  }
+
   isViewPinned() {
     return this.isPinned;
   }
@@ -342,14 +321,14 @@ export class ARExperience {
       this.pinnedBackdrop.visible = this.isPinned;
     }
     if (this.isPinned) {
+      const wasHidden = !this.rootGroup?.visible;
       if (this.rootGroup) this.rootGroup.visible = true;
-      this.hasBloomedOnce = true;
-      this.scanActive = false;
-      if (this.scanBeam) this.scanBeam.visible = false;
-      this.landmarks.forEach((lm) => {
-        lm.scaleY = 1;
-        lm.group.scale.y = 1;
-      });
+      if (!this.hasBloomedOnce || wasHidden) {
+        this.hasBloomedOnce = true;
+        this.triggerScanBloom();
+      } else {
+        this._showAllImmediately();
+      }
       this.onTargetFound?.();
     } else if (!this.isTrackingTarget) {
       if (this.rootGroup) this.rootGroup.visible = false;
@@ -363,11 +342,11 @@ export class ARExperience {
     const targetSpan = Math.max(100, this.smoothScale.x || 600);
     const projX = Math.max(0.25, this.camera.projectionMatrix?.elements?.[0] || 1.2);
 
-    // Proyección exacta en NDC (88% del ancho de pantalla del teléfono, con margen limpio a ambos lados)
-    const dist = (targetSpan * 0.5 * projX) / 0.88;
+    // Proyección exacta en NDC (86% del ancho de pantalla del móvil, mostrando todas las fotos y monumentos)
+    const dist = (targetSpan * 0.5 * projX) / 0.86;
 
-    const goalPos = new THREE.Vector3(0, targetSpan * 0.01, -dist);
-    const goalQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, 0, 0));
+    const goalPos = new THREE.Vector3(0, 0, -dist);
+    const goalQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.05, 0, 0));
     const goalScale = new THREE.Vector3(targetSpan, targetSpan, targetSpan);
 
     const alpha = 1 - Math.exp(-10 * Math.max(0.005, dt));
@@ -387,7 +366,6 @@ export class ARExperience {
     }
 
     if (!this.isTrackingTarget) {
-      // Mantener la escena quieta y visible durante cortes breves (< 1.15s) por reflejos del vidrio
       if (this.rootGroup.visible) {
         this.holdLostTimer += dt;
         if (this.holdLostTimer >= this.holdGraceSeconds) {
@@ -410,9 +388,8 @@ export class ARExperience {
     const distZNorm = Math.abs(dz) / span;
     const angleDiff = this.smoothQuat.angleTo(this.filteredTargetQuat);
 
-    // 1. ZONA MUERTA MAGNÉTICA: si el teléfono está prácticamente quieto,
-    // anclar como imán para que no haya ni un solo micro-salto ni temblor.
-    const inDeadzone = distXYNorm < 0.018 && distZNorm < 0.038 && angleDiff < 0.052; // ~3.0°
+    // Zona muerta magnética anti-vibración + limitador físico anti-saltos (slew-rate)
+    const inDeadzone = distXYNorm < 0.018 && distZNorm < 0.038 && angleDiff < 0.052;
     const lambdaXY = inDeadzone
       ? 0.9
       : THREE.MathUtils.lerp(5.5, 22.0, THREE.MathUtils.clamp((distXYNorm - 0.018) / 0.12, 0, 1));
@@ -427,11 +404,9 @@ export class ARExperience {
     const alphaZ = 1 - Math.exp(-lambdaZ * safeDt);
     const alphaRot = 1 - Math.exp(-lambdaRot * safeDt);
 
-    // 2. LIMITADOR FÍSICO ANTI-SALTOS (SLEW-RATE LIMITER):
-    // Impide matemáticamente cualquier salto brusco en un frame.
     const maxStepXY = 1.45 * span * safeDt;
     const maxStepZ = 1.05 * span * safeDt;
-    const maxStepRot = 1.85 * safeDt; // máx rad por frame
+    const maxStepRot = 1.85 * safeDt;
 
     let stepX = dx * alphaXY;
     let stepY = dy * alphaXY;
@@ -470,6 +445,8 @@ export class ARExperience {
     const baseTex = loader.load("./assets/target-cuadro.jpg", (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
     });
+    this.disposableTextures.push(baseTex);
+
     const baseMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(1.0, 0.75),
       new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.94, metalness: 0 })
@@ -503,8 +480,8 @@ export class ARExperience {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 20);
     this.previewDistance = this._computePreviewDistance(w, h);
-    camera.position.set(0.10, 0.06, this.previewDistance);
-    camera.lookAt(0, 0.03, 0.01);
+    camera.position.set(0.08, 0.03, this.previewDistance);
+    camera.lookAt(0, 0.01, 0.01);
 
     this.renderer = renderer;
     this.scene = scene;
@@ -530,8 +507,7 @@ export class ARExperience {
     if (!this.running && !this.mindarThree) return;
     this.running = false;
     this.isPinned = false;
-    this.stopTour();
-    this.closeShowcase();
+    this.letterAnimActive = false;
 
     window.removeEventListener("resize", this._onResize);
     if (this.renderer?.domElement) {
@@ -564,22 +540,16 @@ export class ARExperience {
     });
 
     this.container.innerHTML = "";
-    this.slabTextures.forEach((t) => t.dispose());
-    this.slabTextures.clear();
+    this.disposableTextures.forEach((t) => t?.dispose?.());
+    this.disposableTextures = [];
     this.clickableMeshes = [];
     this.landmarks = [];
+    this.photoCards = [];
     this.beacons = [];
     this.leaves = [];
-    this.segmentCurves = [];
-    this.fullFlightCurve = null;
-    this.flightGuideMat = null;
-    this.contrailGeo = null;
-    this.contrailMat = null;
-    this.contrailMesh = null;
     this.rootGroup = null;
     this.pinnedBackdrop = null;
-    this.slabGroup = null;
-    this.airplane = null;
+    this.letterAirplaneGroup = null;
     this.isTrackingTarget = false;
     this.poseInitialized = false;
     this.cvBuffer = [];
@@ -606,6 +576,8 @@ export class ARExperience {
       const baseTex = loader.load("./assets/target-cuadro.jpg", (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
       });
+      this.disposableTextures.push(baseTex);
+
       const baseMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(1.0, 0.75),
         new THREE.MeshStandardMaterial({ map: baseTex, roughness: 0.94, metalness: 0 })
@@ -629,13 +601,242 @@ export class ARExperience {
     this.scanBeam.visible = false;
     group.add(this.scanBeam);
 
-    this._buildBeacons(group);
-    this._buildFlightTubes(group);
-    this._buildContrail(group);
-    this._buildPhotoSlab(group);
-    this._preloadSlabTextures();
+    this._buildPhotoConstellation(group);
+    this._buildLetterAirplaneBeacon(group);
     this._buildTokioAtmosphere(group);
     this._loadAllGlbModels(group, sid);
+  }
+
+  /**
+   * Constelación fotográfica espacial:
+   * Arriba y abajo de cada país van apareciendo progresivamente sus fotografías reales,
+   * unidas con un hilo vertical finísimo hacia su monumento. Tocar cualquier foto la abre en grande.
+   */
+  _buildPhotoConstellation(root) {
+    const slots = [
+      // 1. Bogotá (Colombia) — arriba y abajo a la izquierda (dos momentos distintos)
+      { stopId: "bogota", photoIdx: 0, x: -0.39, y: 0.255, z: 0.020, w: 0.162, h: 0.106, anchorX: -0.40, anchorY: 0.05, delay: 0.30 },
+      { stopId: "bogota", photoIdx: 1, x: -0.39, y: -0.235, z: 0.020, w: 0.114, h: 0.144, anchorX: -0.40, anchorY: -0.06, delay: 0.45 },
+
+      // 2. Ciudad de México — arriba y abajo centro-izquierda
+      { stopId: "mexico", photoIdx: 0, x: -0.205, y: 0.305, z: 0.024, w: 0.162, h: 0.106, anchorX: -0.24, anchorY: 0.06, delay: 0.62 },
+      { stopId: "mexico", photoIdx: 1, x: -0.205, y: -0.285, z: 0.024, w: 0.162, h: 0.106, anchorX: -0.24, anchorY: -0.07, delay: 0.78 },
+
+      // 3. Los Ángeles (Hollywood) — arriba y abajo al centro (formato vertical real)
+      { stopId: "hollywood", photoIdx: 0, x: -0.035, y: 0.235, z: 0.020, w: 0.114, h: 0.144, anchorX: -0.06, anchorY: 0.03, delay: 0.95 },
+      { stopId: "hollywood", photoIdx: 1, x: -0.035, y: -0.225, z: 0.020, w: 0.114, h: 0.144, anchorX: -0.06, anchorY: -0.04, delay: 1.10 },
+
+      // 4. Tokio (Japón) — arriba y abajo centro-derecha
+      { stopId: "tokio", photoIdx: 0, x: 0.135, y: 0.295, z: 0.024, w: 0.158, h: 0.118, anchorX: 0.13, anchorY: 0.11, delay: 1.28 },
+      { stopId: "tokio", photoIdx: 3, x: 0.125, y: -0.255, z: 0.024, w: 0.114, h: 0.144, anchorX: 0.13, anchorY: -0.06, delay: 1.44 },
+
+      // 5. Río de Janeiro (Brasil) — arriba (despejando el avión de la carta) y abajo (despejando el ícono NFC)
+      { stopId: "rio", photoIdx: 0, x: 0.295, y: 0.305, z: 0.020, w: 0.112, h: 0.140, anchorX: 0.34, anchorY: 0.06, delay: 1.60 },
+      { stopId: "rio", photoIdx: 1, x: 0.285, y: -0.245, z: 0.020, w: 0.112, h: 0.140, anchorX: 0.34, anchorY: -0.07, delay: 1.76 }
+    ];
+
+    const stemMat = new THREE.LineBasicMaterial({
+      color: 0xc8a464,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false
+    });
+
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.55 });
+    const maxAniso = this.renderer?.capabilities?.getMaxAnisotropy?.() || 4;
+
+    slots.forEach((slot, idx) => {
+      const stop = this.journeyData.stops.find((s) => s.id === slot.stopId);
+      if (!stop) return;
+      const photoItem = stop.photos?.[slot.photoIdx] || stop.photos?.[0];
+      if (!photoItem?.src) return;
+
+      // Hilo conector sutil entre el monumento del país y su foto arriba/abajo
+      const edgeY = slot.y > 0 ? slot.y - slot.h * 0.5 : slot.y + slot.h * 0.5;
+      const stemGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(slot.anchorX, slot.anchorY, 0.008),
+        new THREE.Vector3(slot.x, edgeY, slot.z - 0.004)
+      ]);
+      const stem = new THREE.Line(stemGeo, stemMat);
+      root.add(stem);
+
+      const cardGroup = new THREE.Group();
+      cardGroup.position.set(slot.x, slot.y, 0.002);
+      cardGroup.scale.setScalar(0.001);
+
+      const shadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(slot.w + 0.012, slot.h + 0.012),
+        new THREE.MeshBasicMaterial({
+          color: 0x090908,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false
+        })
+      );
+      shadow.position.set(0.004, -0.005, -0.007);
+
+      const placeholderTex = this._composeMiniPhotoTexture(null, slot.w / slot.h, stop.city, maxAniso);
+      const frontMat = new THREE.MeshBasicMaterial({ map: placeholderTex });
+
+      const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(slot.w, slot.h, 0.004), [
+        edgeMat,
+        edgeMat,
+        edgeMat,
+        edgeMat,
+        frontMat,
+        edgeMat
+      ]);
+      frameMesh.userData.action = "openPhoto";
+      frameMesh.userData.stopId = slot.stopId;
+      frameMesh.userData.photoIndex = slot.photoIdx;
+      this.clickableMeshes.push(frameMesh);
+
+      cardGroup.add(shadow, frameMesh);
+      root.add(cardGroup);
+
+      // Cargar la fotografía real del viaje con recorte limpio y marco de papel algodón
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (!this.running) return;
+        const realTex = this._composeMiniPhotoTexture(img, slot.w / slot.h, stop.city, maxAniso);
+        frontMat.map = realTex;
+        frontMat.needsUpdate = true;
+      };
+      img.src = photoItem.src;
+
+      this.photoCards.push({
+        group: cardGroup,
+        stem,
+        baseY: slot.y,
+        targetZ: slot.z,
+        delay: slot.delay,
+        progress: 0,
+        floatPhase: idx * 0.85
+      });
+    });
+  }
+
+  _composeMiniPhotoTexture(img, aspect, cityLabel, anisotropy = 4) {
+    const base = 512;
+    const W = aspect >= 1 ? base : Math.round(base * aspect);
+    const H = aspect >= 1 ? Math.round(base / aspect) : base;
+    const pad = 16;
+    const bottomPad = 38;
+    const innerW = W - pad * 2;
+    const innerH = H - pad - bottomPad;
+
+    const cv = document.createElement("canvas");
+    cv.width = W;
+    cv.height = H;
+    const ctx = cv.getContext("2d");
+
+    // Papel algodón cálido de galería
+    ctx.fillStyle = "#FAF8F3";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "rgba(20, 20, 19, 0.16)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, W - 2, H - 2);
+
+    ctx.fillStyle = "#E6E2D8";
+    ctx.fillRect(pad, pad, innerW, innerH);
+
+    if (img) {
+      const ir = img.width / img.height;
+      const br = innerW / innerH;
+      let sx = 0;
+      let sy = 0;
+      let sw = img.width;
+      let sh = img.height;
+      if (ir > br) {
+        sw = img.height * br;
+        sx = (img.width - sw) * 0.5;
+      } else {
+        sh = img.width / br;
+        sy = (img.height - sh) * 0.5;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, pad, pad, innerW, innerH);
+    }
+
+    // Pie editorial discreto con el nombre de la ciudad
+    ctx.fillStyle = "#2A2926";
+    ctx.font = "500 17px Georgia, serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(cityLabel, pad + 2, H - bottomPad * 0.48);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(4, anisotropy);
+    this.disposableTextures.push(tex);
+    return tex;
+  }
+
+  _buildLetterAirplaneBeacon(root) {
+    const g = new THREE.Group();
+    g.position.copy(this.airplaneBasePos);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xd4af6a,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.024, 0.028, 32), ringMat);
+    ring.position.z = -0.010;
+
+    // Etiqueta 3D nítida "Abrir carta" justo bajo el avión de la esquina superior derecha
+    const cv = document.createElement("canvas");
+    cv.width = 320;
+    cv.height = 76;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "rgba(20, 20, 19, 0.88)";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = "rgba(212, 175, 106, 0.75)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, cv.width - 4, cv.height - 4);
+    ctx.fillStyle = "#FAF8F3";
+    ctx.font = "600 28px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("✉ Abrir carta", cv.width / 2, cv.height / 2 + 1);
+
+    const labelTex = new THREE.CanvasTexture(cv);
+    labelTex.colorSpace = THREE.SRGBColorSpace;
+    this.disposableTextures.push(labelTex);
+
+    const labelMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.118, 0.028),
+      new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
+    );
+    labelMesh.position.set(0, -0.044, 0.008);
+    labelMesh.userData.action = "openLetter";
+    this.clickableMeshes.push(labelMesh);
+
+    const hit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.072, 12, 12),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hit.userData.action = "openLetter";
+    this.clickableMeshes.push(hit);
+
+    g.add(ring, labelMesh, hit);
+    root.add(g);
+
+    this.letterAirplaneGroup = g;
+    this.beacons.push({ ring, ringMat, phase: 0 });
+  }
+
+  triggerOpenLetter() {
+    if (this.letterAnimActive) return;
+    if (!this.letterAirplaneGroup || (this.mode === "camera" && !this.rootGroup?.visible)) {
+      this.onOpenLetter?.();
+      return;
+    }
+    // Pequeño vuelo/despegue expresivo del avión de la esquina antes de desplegar la carta
+    this.letterAnimActive = true;
+    this.letterAnimTimer = 0;
   }
 
   _normalizeModel(sceneObj, targetSize) {
@@ -687,6 +888,7 @@ export class ARExperience {
     ctx.restore();
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
+    this.disposableTextures.push(tex);
     return tex;
   }
 
@@ -704,7 +906,6 @@ export class ARExperience {
       depthWrite: false
     });
 
-    // Posiciones alineadas 1:1 con cada parada pintada en el cuadro y mayor presencia visual
     const configs = [
       { id: "bogota", x: -0.40, y: -0.058, z: 0.015 },
       { id: "mexico", x: -0.24, y: -0.068, z: 0.015 },
@@ -728,10 +929,10 @@ export class ARExperience {
       trim.position.set(0, -0.001, 0.0142);
 
       const hit = new THREE.Mesh(
-        new THREE.SphereGeometry(0.095, 12, 12),
+        new THREE.SphereGeometry(0.088, 12, 12),
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
       );
-      hit.position.y = 0.075;
+      hit.position.y = 0.072;
       hit.userData.action = "selectStop";
       hit.userData.stopId = cfg.id;
       this.clickableMeshes.push(hit);
@@ -757,7 +958,6 @@ export class ARExperience {
         this._loadGlb("./models/airplane.glb")
       ]);
 
-      // Protección contra sesiones antiguas (¡sin abortar durante mindarThree.start()!)
       if (!this.running || sid !== this.sessionId) return;
 
       // 1. Bogotá — Tucán colombiano grande + taza de café
@@ -779,7 +979,7 @@ export class ARExperience {
       this._registerClickable(mMexico, "selectStop", "mexico");
       anchors.mexico.add(mMexico);
 
-      // 3. Los Ángeles — Monumento 3D HOLLYWOOD grande + cámara de cine despejada a la derecha
+      // 3. Los Ángeles — Monumento 3D HOLLYWOOD + cámara de cine
       const mHollywoodSign = this._buildHollywoodSign();
       this._registerClickable(mHollywoodSign, "selectStop", "hollywood");
       anchors.hollywood.add(mHollywoodSign);
@@ -802,7 +1002,7 @@ export class ARExperience {
       this._registerClickable(mShiba, "selectStop", "tokio");
       anchors.tokio.add(mShiba);
 
-      // 5. Río de Janeiro — Bahía con relieve realzado + estatua 3D monumental del Cristo Redentor
+      // 5. Río de Janeiro — Bahía + estatua 3D monumental del Cristo Redentor
       const mRio = this._normalizeModel(rio, 0.225);
       mRio.scale.y = 1.48;
       mRio.rotation.y = Math.PI - 0.25;
@@ -814,14 +1014,14 @@ export class ARExperience {
       this._registerClickable(mCristo, "selectStop", "rio");
       anchors.rio.add(mCristo);
 
-      // 6. Avión comercial 3D grande orientado con la hélice/nariz hacia adelante (+Z)
-      const mPlane = this._normalizeModel(plane, 0.118);
-      mPlane.rotation.y = -Math.PI / 2;
-      const planeHolder = new THREE.Group();
-      planeHolder.add(mPlane);
-      planeHolder.visible = true;
-      root.add(planeHolder);
-      this.airplane = planeHolder;
+      // 6. Avión 3D posado sobre el emblema del avión ("Abrir carta") en la esquina superior derecha
+      if (this.letterAirplaneGroup) {
+        const mPlane = this._normalizeModel(plane, 0.095);
+        mPlane.rotation.set(-0.18, -Math.PI * 0.36, 0.22);
+        mPlane.position.set(0, -0.012, 0.006);
+        this._registerClickable(mPlane, "openLetter", null);
+        this.letterAirplaneGroup.add(mPlane);
+      }
     } catch (err) {
       console.error("Error cargando modelos GLB:", err);
     }
@@ -841,31 +1041,26 @@ export class ARExperience {
       metalness: 0.04
     });
 
-    // Pedestal escalonado Art-Déco sobre la cima del Corcovado
     const base1 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.021, 0.018, 8), graniteMat);
     base1.position.y = 0.009;
     const base2 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.012, 8), graniteMat);
     base2.position.y = 0.024;
     cristo.add(base1, base2);
 
-    // Túnica vertical esculpida Art-Déco
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0125, 0.072, 12), stoneMat);
     torso.scale.set(1.0, 1.0, 0.68);
     torso.position.y = 0.066;
     cristo.add(torso);
 
-    // Manto cruzado al pecho
     const drape = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.044, 0.011), stoneMat);
     drape.position.set(0, 0.072, 0.001);
     drape.rotation.z = 0.14;
     cristo.add(drape);
 
-    // Brazos extendidos horizontales (silueta icónica en cruz del Cristo Redentor)
     const arms = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.0105, 0.0085), stoneMat);
     arms.position.set(0, 0.094, 0);
     cristo.add(arms);
 
-    // Mangas triangulares bajo los brazos
     const sleeveGeo = new THREE.ConeGeometry(0.009, 0.036, 4);
     const leftSleeve = new THREE.Mesh(sleeveGeo, stoneMat);
     leftSleeve.rotation.z = Math.PI / 2 + 0.18;
@@ -875,7 +1070,6 @@ export class ARExperience {
     rightSleeve.position.set(0.020, 0.089, 0);
     cristo.add(leftSleeve, rightSleeve);
 
-    // Manos
     const handGeo = new THREE.BoxGeometry(0.007, 0.005, 0.004);
     const leftHand = new THREE.Mesh(handGeo, stoneMat);
     leftHand.position.set(-0.044, 0.094, 0.001);
@@ -883,7 +1077,6 @@ export class ARExperience {
     rightHand.position.set(0.044, 0.094, 0.001);
     cristo.add(leftHand, rightHand);
 
-    // Cuello y cabeza levemente inclinada hacia adelante
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.0088, 14, 14), stoneMat);
     head.scale.set(0.88, 1.18, 0.92);
     head.position.set(0, 0.111, 0.002);
@@ -896,7 +1089,6 @@ export class ARExperience {
   _buildHollywoodSign() {
     const signGroup = new THREE.Group();
 
-    // Cresta suave color arena/ocre acorde a la acuarela para cubrir el texto 2D y evitar doble lectura
     const ridgeGeo = new THREE.CylinderGeometry(0.068, 0.082, 0.030, 24, 1, false, 0, Math.PI);
     ridgeGeo.rotateY(-Math.PI / 2);
     ridgeGeo.scale(1.05, 1.0, 0.22);
@@ -936,6 +1128,7 @@ export class ARExperience {
       ctx.fillText("HOLLYWOOD", cv.width / 2, 94);
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
+      this.disposableTextures.push(tex);
       return tex;
     };
 
@@ -962,226 +1155,9 @@ export class ARExperience {
     return signGroup;
   }
 
-  _buildBeacons(root) {
-    const letter = this.journeyData.christmasLetter;
-    const g = new THREE.Group();
-    g.position.set(letter.arX, letter.arY, 0.015);
-
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0085, 14, 14),
-      new THREE.MeshBasicMaterial({ color: 0xd4af6a })
-    );
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xd4af6a,
-      transparent: true,
-      opacity: 0.72,
-      side: THREE.DoubleSide
-    });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.020, 0.0235, 32), ringMat);
-    const hit = new THREE.Mesh(
-      new THREE.SphereGeometry(0.062, 12, 12),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-    );
-    hit.userData.action = "openLetter";
-    this.clickableMeshes.push(hit);
-
-    g.add(ring, core, hit);
-    root.add(g);
-    this.beacons.push({ ring, ringMat, phase: 0 });
-  }
-
-  _buildFlightTubes(root) {
-    const pts = [
-      new THREE.Vector3(-0.40, 0.045, 0.032),
-      new THREE.Vector3(-0.24, 0.055, 0.036),
-      new THREE.Vector3(-0.06, 0.050, 0.036),
-      new THREE.Vector3(0.13, 0.055, 0.036),
-      new THREE.Vector3(0.35, 0.060, 0.036),
-      new THREE.Vector3(this.journeyData.christmasLetter.arX, this.journeyData.christmasLetter.arY, 0.032)
-    ];
-
-    // Guía punteada muy tenue (no una "raya" dura; el protagonismo lo lleva el avión 3D y su estela viva)
-    this.flightGuideMat = new THREE.LineDashedMaterial({
-      color: 0xc9a668,
-      transparent: true,
-      opacity: 0.16,
-      dashSize: 0.012,
-      gapSize: 0.010,
-      depthWrite: false
-    });
-
-    this.segmentCurves = [];
-    const allSampled = [];
-
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const mid = new THREE.Vector3((a.x + b.x) * 0.5, Math.max(a.y, b.y) + 0.082, 0.068);
-      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
-      this.segmentCurves.push(curve);
-
-      const segPts = curve.getPoints(24);
-      const lineGeo = new THREE.BufferGeometry().setFromPoints(segPts);
-      const dashedLine = new THREE.Line(lineGeo, this.flightGuideMat);
-      dashedLine.computeLineDistances();
-      root.add(dashedLine);
-
-      for (let k = 0; k < segPts.length; k++) {
-        if (i > 0 && k === 0) continue;
-        allSampled.push(segPts[k]);
-      }
-    }
-
-    this.fullFlightCurve = new THREE.CatmullRomCurve3(allSampled, false);
-  }
-
-  _buildContrail(root) {
-    // Estela luminosa dorada que sigue dinámicamente la cola del avión 3D
-    const positions = new Float32Array(this.contrailPointsCount * 3);
-    this.contrailGeo = new THREE.BufferGeometry();
-    this.contrailGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-
-    this.contrailMat = new THREE.LineBasicMaterial({
-      color: 0xf0d290,
-      transparent: true,
-      opacity: 0.82,
-      depthWrite: false
-    });
-
-    this.contrailMesh = new THREE.Line(this.contrailGeo, this.contrailMat);
-    this.contrailMesh.frustumCulled = false;
-    root.add(this.contrailMesh);
-  }
-
-  _updateAirplaneOnCurve(curve, uNorm, contrailSpan = 0.14) {
-    if (!this.airplane || !curve) return;
-    const clampedU = THREE.MathUtils.clamp(uNorm, 0.001, 0.998);
-    const p = curve.getPointAt(clampedU);
-    const next = curve.getPointAt(Math.min(1, clampedU + 0.015));
-
-    this.airplane.position.copy(p);
-    // Orientación 100% en espacio local del cuadro (+Z hacia next, dorso hacia _localUp)
-    this._lookMat.lookAt(next, p, this._localUp);
-    this.airplane.quaternion.setFromRotationMatrix(this._lookMat);
-
-    // Actualizar estela detrás del avión
-    if (this.contrailGeo) {
-      const arr = this.contrailGeo.attributes.position.array;
-      for (let i = 0; i < this.contrailPointsCount; i++) {
-        const frac = i / (this.contrailPointsCount - 1);
-        const trailU = Math.max(0, clampedU - frac * contrailSpan);
-        const tp = curve.getPointAt(trailU);
-        arr[i * 3] = tp.x;
-        arr[i * 3 + 1] = tp.y;
-        arr[i * 3 + 2] = tp.z;
-      }
-      this.contrailGeo.attributes.position.needsUpdate = true;
-    }
-  }
-
-  _buildPhotoSlab(root) {
-    this.slabGroup = new THREE.Group();
-    this.slabGroup.visible = false;
-
-    const shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.54, 0.39),
-      new THREE.MeshBasicMaterial({ color: 0x080807, transparent: true, opacity: 0.28, depthWrite: false })
-    );
-    shadow.position.set(0.008, -0.012, -0.016);
-
-    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: 0.5 });
-    this.slabFrontMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
-
-    this.slabMesh = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.375, 0.008), [
-      edgeMat,
-      edgeMat,
-      edgeMat,
-      edgeMat,
-      this.slabFrontMat,
-      edgeMat
-    ]);
-    this.slabMesh.userData.action = "openShowcase";
-    this.clickableMeshes.push(this.slabMesh);
-
-    this.slabGroup.add(shadow, this.slabMesh);
-    root.add(this.slabGroup);
-  }
-
-  _preloadSlabTextures() {
-    this.journeyData.stops.forEach((stop) => {
-      this.slabTextures.set(stop.id, this._composeSlabTexture(stop, null));
-      const firstPhoto = stop.photos?.[0];
-      if (!firstPhoto?.src) return;
-
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        const tex = this._composeSlabTexture(stop, img);
-        const old = this.slabTextures.get(stop.id);
-        this.slabTextures.set(stop.id, tex);
-        if (this.activeStopId === stop.id && this.slabFrontMat) {
-          this.slabFrontMat.map = tex;
-          this.slabFrontMat.needsUpdate = true;
-        }
-        old?.dispose();
-      };
-      img.src = firstPhoto.src;
-    });
-  }
-
-  _composeSlabTexture(stop, img) {
-    const W = 1024;
-    const H = 738;
-    const pad = 28;
-    const photoW = W - pad * 2;
-    const photoH = 588;
-    const canvas = document.createElement("canvas");
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext("2d");
-
-    ctx.fillStyle = "#F4F2ED";
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.strokeStyle = "rgba(20, 20, 19, 0.12)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, W - 2, H - 2);
-
-    ctx.fillStyle = "#E5E1D8";
-    ctx.fillRect(pad, pad, photoW, photoH);
-
-    if (img) {
-      const ir = img.width / img.height;
-      const br = photoW / photoH;
-      let sx = 0, sy = 0, sw = img.width, sh = img.height;
-      if (ir > br) {
-        sw = img.height * br;
-        sx = (img.width - sw) / 2;
-      } else {
-        sh = img.width / br;
-        sy = (img.height - sh) / 2;
-      }
-      ctx.drawImage(img, sx, sy, sw, sh, pad, pad, photoW, photoH);
-    }
-
-    ctx.fillStyle = "#141413";
-    ctx.font = "400 38px Georgia, serif";
-    ctx.textAlign = "left";
-    ctx.fillText(stop.city, pad, 686);
-
-    ctx.fillStyle = "#7D6235";
-    ctx.font = "500 21px sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText(`${stop.dateRange}  ·  Abrir álbum →`, W - pad, 684);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
   _buildTokioAtmosphere(root) {
     const palette = ["#A84A3A", "#C98A3A", "#8A3427"];
-    const leafGeo = new THREE.PlaneGeometry(0.017, 0.017);
+    const leafGeo = new THREE.PlaneGeometry(0.016, 0.016);
     const mats = palette.map((c) => {
       const cv = document.createElement("canvas");
       cv.width = 64;
@@ -1197,22 +1173,23 @@ export class ARExperience {
       ctx.fill();
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
+      this.disposableTextures.push(tex);
       return new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
     });
 
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 12; i++) {
       const m = new THREE.Mesh(leafGeo, mats[i % mats.length]);
-      const baseX = 0.03 + Math.random() * 0.24;
-      const y = -0.06 + Math.random() * 0.26;
-      const z = 0.016 + Math.random() * 0.065;
+      const baseX = 0.04 + Math.random() * 0.20;
+      const y = -0.05 + Math.random() * 0.22;
+      const z = 0.016 + Math.random() * 0.055;
       m.position.set(baseX, y, z);
       root.add(m);
       this.leaves.push({
         mesh: m,
         baseX,
-        speedY: 0.020 + Math.random() * 0.016,
+        speedY: 0.018 + Math.random() * 0.015,
         phase: Math.random() * Math.PI * 2,
-        spin: (Math.random() - 0.5) * 1.8
+        spin: (Math.random() - 0.5) * 1.6
       });
     }
   }
@@ -1220,6 +1197,7 @@ export class ARExperience {
   triggerScanBloom() {
     this.scanActive = true;
     this.scanProgress = 0;
+    this.revealElapsed = 0;
     if (this.scanBeam) {
       this.scanBeam.visible = true;
       this.scanBeam.material.opacity = 0.72;
@@ -1228,65 +1206,16 @@ export class ARExperience {
       lm.scaleY = 0.01;
       lm.group.scale.y = 0.01;
     });
-  }
-
-  isTourRunning() {
-    return this.tourRunning;
-  }
-
-  toggleTour() {
-    if (this.tourRunning) {
-      this.stopTour();
-    } else {
-      this.startTour();
-    }
-    return this.tourRunning;
-  }
-
-  startTour() {
-    if (!this.segmentCurves.length) return;
-    this.tourRunning = true;
-    this.tourSegIndex = 0;
-    this.tourPhase = "dwell";
-    this.tourPhaseTimer = 0;
-    this.onTourStateChange?.(true);
-
-    const firstStop = this.journeyData.stops[0];
-    if (this.airplane && this.segmentCurves[0]) {
-      this.airplane.visible = true;
-      this._updateAirplaneOnCurve(this.segmentCurves[0], 0.01, 0.02);
-    }
-    this.openShowcase(firstStop);
-  }
-
-  stopTour() {
-    if (!this.tourRunning) return;
-    this.tourRunning = false;
-    this.tourPhase = "idle";
-    this.onTourStateChange?.(false);
-  }
-
-  openShowcase(stop) {
-    if (!stop || !this.slabGroup || !this.slabFrontMat) return;
-    const tex = this.slabTextures.get(stop.id);
-    if (tex) {
-      this.slabFrontMat.map = tex;
-      this.slabFrontMat.needsUpdate = true;
-    }
-    this.slabOrigin.set(stop.arX, stop.arY, 0.02);
-    this.activeStopId = stop.id;
-    this.slabOpen = true;
-    this.slabGroup.visible = true;
-    this.onShowcaseChange?.(stop);
-  }
-
-  closeShowcase() {
-    this.slabOpen = false;
-    this.activeStopId = null;
-    this.onShowcaseChange?.(null);
+    this.photoCards.forEach((pc) => {
+      pc.progress = 0;
+      pc.group.scale.setScalar(0.001);
+      pc.group.position.z = 0.002;
+    });
   }
 
   _animate(dt, elapsed) {
+    this.revealElapsed += dt;
+
     if (this.scanActive && this.scanBeam) {
       this.scanProgress += dt / 1.05;
       const sweepX = -0.52 + this.scanProgress * 1.04;
@@ -1299,15 +1228,54 @@ export class ARExperience {
       this.scanBeam.visible = false;
     }
 
+    // 1. Brote de las 5 figuras 3D sobre el eje central
     this.landmarks.forEach((lm) => {
       const target = !this.scanActive || this.scanBeam.position.x >= lm.x - 0.05 ? 1 : 0.01;
       lm.scaleY += (target - lm.scaleY) * Math.min(1, dt * 7.5);
       lm.group.scale.y = lm.scaleY;
     });
 
-    if (this.flightGuideMat) {
-      const targetOp = this.tourRunning ? 0.34 : 0.14;
-      this.flightGuideMat.opacity += (targetOp - this.flightGuideMat.opacity) * Math.min(1, dt * 5);
+    // 2. Relleno progresivo de las fotografías arriba y abajo de cada país
+    this.photoCards.forEach((pc) => {
+      if (this.revealElapsed >= pc.delay) {
+        pc.progress = Math.min(1, pc.progress + dt * 2.2);
+      }
+      const p = pc.progress;
+      const eased = 1 - Math.pow(1 - p, 3);
+      const sc = Math.max(0.001, eased);
+      pc.group.scale.setScalar(sc);
+      pc.group.position.z = 0.002 + (pc.targetZ - 0.002) * eased;
+      pc.group.position.y = pc.baseY + Math.sin(elapsed * 1.1 + pc.floatPhase) * 0.0025 * eased;
+      if (pc.stem) {
+        pc.stem.visible = p > 0.15;
+      }
+    });
+
+    // 3. Avión 3D "Abrir carta" en la esquina superior derecha
+    if (this.letterAirplaneGroup) {
+      if (this.letterAnimActive) {
+        this.letterAnimTimer += dt;
+        const u = Math.min(1, this.letterAnimTimer / 0.55);
+        const arc = Math.sin(u * Math.PI);
+        this.letterAirplaneGroup.position.set(
+          this.airplaneBasePos.x + u * 0.025,
+          this.airplaneBasePos.y + arc * 0.032,
+          this.airplaneBasePos.z + arc * 0.045
+        );
+        this.letterAirplaneGroup.scale.setScalar(1 + arc * 0.18);
+        if (u >= 1) {
+          this.letterAnimActive = false;
+          this.letterAirplaneGroup.position.copy(this.airplaneBasePos);
+          this.letterAirplaneGroup.scale.setScalar(1);
+          this.onOpenLetter?.();
+        }
+      } else {
+        this.letterAirplaneGroup.position.set(
+          this.airplaneBasePos.x,
+          this.airplaneBasePos.y + Math.sin(elapsed * 1.5) * 0.004,
+          this.airplaneBasePos.z
+        );
+      }
     }
 
     if (this.mode === "preview" && this.camera) {
@@ -1319,14 +1287,14 @@ export class ARExperience {
         Math.sin(this.orbitCurrent.y) * r,
         Math.cos(this.orbitCurrent.x) * Math.cos(this.orbitCurrent.y) * r
       );
-      this.camera.lookAt(0, 0.03, 0.01);
+      this.camera.lookAt(0, 0.01, 0.01);
     }
 
     this.beacons.forEach((b) => {
       const t = (elapsed * 0.65 + b.phase) % 1;
-      const s = 1 + t * 1.05;
+      const s = 1 + t * 0.95;
       b.ring.scale.set(s, s, 1);
-      b.ringMat.opacity = Math.max(0, 0.62 * (1 - t));
+      b.ringMat.opacity = Math.max(0, 0.65 * (1 - t));
     });
 
     this.leaves.forEach((l) => {
@@ -1334,73 +1302,10 @@ export class ARExperience {
       l.mesh.position.x = l.baseX + Math.sin(elapsed * 1.3 + l.phase) * 0.012;
       l.mesh.rotation.z += l.spin * dt;
       l.mesh.rotation.x += l.spin * 0.5 * dt;
-      if (l.mesh.position.y < -0.07) {
-        l.mesh.position.y = 0.20;
+      if (l.mesh.position.y < -0.06) {
+        l.mesh.position.y = 0.18;
       }
     });
-
-    // Vuelo del avión 3D:
-    // - Si el usuario activó "Recorrer ruta": recorrido guiado parada por parada con lámina fotográfica
-    // - En reposo: vuelo ambiental continuo de Bogotá a Río con estela dorada viva
-    if (this.tourRunning && this.segmentCurves.length) {
-      this.tourPhaseTimer += dt;
-      const stops = this.journeyData.stops;
-
-      if (this.tourPhase === "dwell") {
-        // Suave flotación sobre la ciudad actual mientras se muestra la foto
-        const seg = this.segmentCurves[Math.min(this.tourSegIndex, this.segmentCurves.length - 1)];
-        const hoverU = this.tourSegIndex < this.segmentCurves.length ? 0.02 : 0.98;
-        this._updateAirplaneOnCurve(seg, hoverU, 0.02);
-
-        if (this.tourPhaseTimer >= 3.0) {
-          this.tourPhaseTimer = 0;
-          this.closeShowcase();
-          this.tourPhase = this.tourSegIndex < stops.length - 1 ? "glide" : "toPlane";
-        }
-      } else if (this.tourPhase === "glide") {
-        const seg = this.segmentCurves[this.tourSegIndex];
-        const u = Math.min(this.tourPhaseTimer / 1.25, 1);
-        const eased = u * u * (3 - 2 * u);
-        this._updateAirplaneOnCurve(seg, eased, 0.22);
-        if (u >= 1) {
-          this.tourSegIndex += 1;
-          this.tourPhase = "dwell";
-          this.tourPhaseTimer = 0;
-          this.openShowcase(stops[this.tourSegIndex]);
-        }
-      } else if (this.tourPhase === "toPlane") {
-        const seg = this.segmentCurves[this.segmentCurves.length - 1];
-        const u = Math.min(this.tourPhaseTimer / 1.25, 1);
-        const eased = u * u * (3 - 2 * u);
-        this._updateAirplaneOnCurve(seg, eased, 0.22);
-        if (u >= 1) {
-          this.stopTour();
-          this.onOpenLetter?.();
-        }
-      }
-    } else if (this.airplane && this.fullFlightCurve) {
-      this.airplane.visible = true;
-      this.ambientProgress = (this.ambientProgress + dt * 0.085) % 1;
-      this._updateAirplaneOnCurve(this.fullFlightCurve, this.ambientProgress, 0.13);
-    }
-
-    if (this.slabGroup) {
-      const target = this.slabOpen ? 1 : 0;
-      this.slabProgress += (target - this.slabProgress) * Math.min(1, dt * 6.5);
-      if (this.slabProgress < 0.015 && !this.slabOpen) {
-        this.slabGroup.visible = false;
-      } else {
-        this.slabGroup.visible = true;
-        const p = this.slabProgress;
-        const e = 1 - Math.pow(1 - p, 3);
-        this.slabGroup.position.lerpVectors(this.slabOrigin, this.slabTarget, e);
-        this.slabGroup.position.y += Math.sin(elapsed * 1.3) * 0.0025 * e;
-        this.slabGroup.rotation.x = 0.04 * e;
-        const sc = 0.08 + 0.92 * e;
-        this.slabGroup.scale.set(sc, sc, sc);
-        this.slabFrontMat.opacity = Math.min(1, p * 1.4);
-      }
-    }
   }
 
   _handlePointerDown(e) {
@@ -1434,37 +1339,22 @@ export class ARExperience {
 
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hits = this.raycaster.intersectObjects(this.clickableMeshes, false);
-    if (!hits.length) {
-      if (this.slabOpen) {
-        this.stopTour();
-        this.closeShowcase();
-      }
-      return;
-    }
+    if (!hits.length) return;
 
-    const { action, stopId } = hits[0].object.userData;
-    if (action === "openShowcase" && this.activeStopId) {
-      this.stopTour();
-      this.onOpenGallery?.(this.activeStopId);
+    const { action, stopId, photoIndex } = hits[0].object.userData;
+    if (action === "openPhoto" && stopId) {
+      this.onOpenGallery?.(stopId, photoIndex ?? 0);
     } else if (action === "selectStop" && stopId) {
-      this.stopTour();
-      const stop = this.journeyData.stops.find((s) => s.id === stopId);
-      if (this.activeStopId === stopId && this.slabOpen) {
-        this.onOpenGallery?.(stopId);
-      } else {
-        this.openShowcase(stop);
-      }
+      this.onOpenGallery?.(stopId, 0);
     } else if (action === "openLetter") {
-      this.stopTour();
-      this.closeShowcase();
-      this.onOpenLetter?.();
+      this.triggerOpenLetter();
     }
   }
 
   _computePreviewDistance(w, h) {
     const aspect = Math.max(0.35, w / Math.max(1, h));
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(20));
-    return Math.max(1.48, 0.58 / (tanHalf * aspect));
+    return Math.max(1.52, 0.59 / (tanHalf * aspect));
   }
 
   _handleResize() {

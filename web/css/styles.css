@@ -178,7 +178,9 @@ body {
   height: 44px;
   border-radius: 2px;
   border: 1px solid var(--dark-hairline);
-  background: rgba(17, 17, 16, 0.72);
+  background: rgba(17, 17, 16, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--bg);
   display: inline-flex;
   align-items: center;
@@ -186,21 +188,60 @@ body {
   cursor: pointer;
 }
 
+.ar-track-badge {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 2px;
+  border: 1px solid rgba(244, 242, 237, 0.16);
+  background: rgba(17, 17, 16, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(244, 242, 237, 0.82);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.ar-track-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(244, 242, 237, 0.45);
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.ar-track-badge.locked {
+  border-color: rgba(194, 159, 97, 0.45);
+  color: var(--bg);
+}
+
+.ar-track-badge.locked .ar-track-dot {
+  background: #c8a464;
+  box-shadow: 0 0 8px rgba(200, 164, 100, 0.7);
+}
+
 .ar-tour-btn {
   min-height: 48px;
-  min-width: 168px;
+  min-width: 184px;
   padding: 0 28px;
   border-radius: 2px;
-  border: 1px solid var(--dark-hairline);
-  background: rgba(17, 17, 16, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(244, 242, 237, 0.28);
+  background: rgba(17, 17, 16, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
   color: var(--bg);
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.02em;
   cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .ar-tour-btn.active {
@@ -259,15 +300,19 @@ body {
 .scan-corner.br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
 
 .scan-label {
-  font-size: 13px;
-  color: rgba(244, 242, 237, 0.9);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: rgba(244, 242, 237, 0.88);
+  background: rgba(17, 17, 16, 0.62);
+  padding: 6px 12px;
+  border-radius: 2px;
 }
 
 .ar-bottom-bar {
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: max(28px, env(safe-area-inset-bottom));
+  bottom: max(30px, calc(env(safe-area-inset-bottom) + 12px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -293,10 +338,11 @@ body {
   padding: 0 22px;
   background: var(--bg);
   color: var(--ink);
-  border: none;
+  border: 1px solid rgba(20, 20, 19, 0.12);
   border-radius: 2px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }

@@ -18,7 +18,7 @@ const GLB_URLS = [
 const GLB_TEMPLATE_CACHE = new Map();
 const SHARED_GLTF_LOADER = new GLTFLoader();
 
-function toThumbSrc(src) {
+export function toThumbSrc(src) {
   return typeof src === "string" && src.startsWith("./photos/")
     ? src.replace("./photos/", "./photos/thumbs/")
     : src;
@@ -87,7 +87,7 @@ function batchStaticGlbScene(rootScene) {
   }
 }
 
-function loadCachedGlbTemplate(url) {
+export function loadCachedGlbTemplate(url) {
   if (!GLB_TEMPLATE_CACHE.has(url)) {
     const promise = SHARED_GLTF_LOADER.loadAsync(url)
       .then((gltf) => batchStaticGlbScene(gltf.scene))

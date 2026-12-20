@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=11" />
+  <link rel="stylesheet" href="./css/styles.css?v=12" />
   <script type="importmap">
     {
       "imports": {
@@ -26,25 +26,35 @@
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js" />
 </head>
 <body>
-  <!-- 1. PORTADA MOBILE-FIRST (SIN IMAGEN DEL CUADRO, SIN 2024, SIN "NUESTRO VIAJE") -->
+  <!-- 1. PORTADA 3D INTERACTIVA MOBILE-FIRST (GLOBO TERRÁQUEO + MONUMENTOS + VUELO) -->
   <main id="landingView" class="landing-view">
     <div class="mobile-shell">
       <header class="landing-top">
-        <span class="landing-route" id="welcomeRoute">Bogotá · México · Los Ángeles · Tokio · Río</span>
+        <span class="landing-route" id="welcomeRoute">Gira el mundo · Toca un destino</span>
+        <button id="btnLandingLetter" class="landing-letter-link">Carta</button>
       </header>
 
-      <div class="hero-photo-stage">
-        <img id="heroPhoto" src="./photos/tokio/fav.jpg" alt="Fotografía del viaje" class="hero-photo" fetchpriority="high" decoding="async" />
-      </div>
+      <div id="globeStage" class="globe-stage" aria-label="Globo terráqueo 3D interactivo del viaje"></div>
+
+      <nav id="globeStopsNav" class="globe-stops-nav" aria-label="Destinos en el globo"></nav>
+
+      <button id="globeStopCard" class="globe-stop-card hidden" type="button">
+        <img id="globeStopThumb" class="globe-stop-thumb" src="" alt="" decoding="async" />
+        <div class="globe-stop-info">
+          <span id="globeStopCity" class="globe-stop-city serif"></span>
+          <span id="globeStopMeta" class="globe-stop-meta"></span>
+        </div>
+        <span id="globeStopCta" class="globe-stop-cta">Abrir →</span>
+      </button>
 
       <div class="landing-bottom">
-        <h1 class="landing-prompt serif">Apunta tu teléfono al cuadro para desplegar el recorrido en 3D.</h1>
+        <h1 id="landingPrompt" class="landing-prompt serif">Explora nuestra ruta en 3D o apunta al cuadro.</h1>
 
         <button id="btnStartAR" class="btn-primary">Escanear cuadro en AR</button>
 
         <div class="landing-links">
           <button id="btnOpenArchive" class="link-secondary">Archivo fotográfico →</button>
-          <button id="btnStartSimAR" class="link-utility">Probar escena 3D</button>
+          <button id="btnStartSimAR" class="link-utility">Cuadro 3D</button>
         </div>
       </div>
     </div>
@@ -169,6 +179,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=11"></script>
+  <script type="module" src="./js/app.js?v=12"></script>
 </body>
 </html>

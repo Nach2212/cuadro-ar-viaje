@@ -1,5 +1,6 @@
-import { JOURNEY_DATA } from "./memories.js?v=11";
-import { ARExperience } from "./ar-scene.js?v=11";
+import { JOURNEY_DATA } from "./memories.js?v=12";
+import { ARExperience, toThumbSrc } from "./ar-scene.js?v=12";
+import { GlobeExperience } from "./globe-scene.js?v=12";
 
 // Arnés de cámara sintética SOLO en localhost (?testcam=1) para pruebas automatizadas reales de MindAR
 (function installLocalTestCameraIfRequested() {
@@ -52,9 +53,9 @@ import { ARExperience } from "./ar-scene.js?v=11";
 })();
 
 let arExperience = null;
+let globeExperience = null;
+let selectedGlobeStop = null;
 let currentView = "landing"; // "landing" | "camera" | "preview" | "archive"
-let heroTimer = null;
-let heroIdx = 0;
 let targetLostTimer = null;
 let targetLocked = false;
 let archiveBuilt = false;
@@ -67,7 +68,15 @@ const arHud = document.getElementById("arHud");
 const arView = document.getElementById("arView");
 const archiveView = document.getElementById("archiveView");
 
-const heroPhoto = document.getElementById("heroPhoto");
+const globeStage = document.getElementById("globeStage");
+const globeStopsNav = document.getElementById("globeStopsNav");
+const globeStopCard = document.getElementById("globeStopCard");
+const globeStopThumb = document.getElementById("globeStopThumb");
+const globeStopCity = document.getElementById("globeStopCity");
+const globeStopMeta = document.getElementById("globeStopMeta");
+const globeStopCta = document.getElementById("globeStopCta");
+const landingPrompt = document.getElementById("landingPrompt");
+
 const btnArLetter = document.getElementById("btnArLetter");
 const btnArPin = document.getElementById("btnArPin");
 const arTrackBadge = document.getElementById("arTrackBadge");
@@ -86,8 +95,6 @@ const letterModal = document.getElementById("letterModal");
 const missingTargetModal = document.getElementById("missingTargetModal");
 
 function initTexts() {
-  document.getElementById("welcomeRoute").textContent = JOURNEY_DATA.meta.route;
-
   const letter = JOURNEY_DATA.christmasLetter;
   document.getElementById("archiveLetterTitle").textContent = letter.title;
   document.getElementById("archiveLetterSign").textContent = letter.signature;
@@ -105,24 +112,64 @@ function initTexts() {
   });
 }
 
-function startHeroRotation() {
-  if (heroTimer) clearInterval(heroTimer);
-  const favs = JOURNEY_DATA.stops.map((s) => s.photos?.[0]?.src).filter(Boolean);
-  if (favs.length <= 1) return;
+function initLandingGlobe() {
+  const shortLabels = {
+    bogota: "Bogotá",
+    mexico: "México",
+    hollywood: "Hollywood",
+    tokio: "Tokio",
+    rio: "Río"
+  };
 
-  // Empezar con Tokio (índice 3) y alternar suavemente las fotos reales del viaje
-  heroIdx = 3 % favs.length;
-  heroPhoto.src = favs[heroIdx];
+  globeStopsNav.innerHTML = "";
+  JOURNEY_DATA.stops.forEach((stop) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "globe-stop-pill";
+    btn.dataset.stopId = stop.id;
+    btn.textContent = shortLabels[stop.id] || stop.city;
+    btn.onclick = () => {
+      if (selectedGlobeStop?.id === stop.id) {
+        globeExperience?.focusStop(null);
+      } else {
+        globeExperience?.focusStop(stop.id);
+      }
+    };
+    globeStopsNav.appendChild(btn);
+  });
 
-  heroTimer = setInterval(() => {
-    if (currentView !== "landing") return;
-    heroIdx = (heroIdx + 1) % favs.length;
-    heroPhoto.style.opacity = "0";
-    setTimeout(() => {
-      heroPhoto.src = favs[heroIdx];
-      heroPhoto.style.opacity = "1";
-    }, 350);
-  }, 4800);
+  globeStopCard.onclick = () => {
+    if (selectedGlobeStop) {
+      openLightbox(selectedGlobeStop.photos, 0);
+    }
+  };
+
+  globeExperience = new GlobeExperience({
+    container: globeStage,
+    journeyData: JOURNEY_DATA,
+    onSelectStop: (stop) => {
+      selectedGlobeStop = stop;
+      globeStopsNav.querySelectorAll(".globe-stop-pill").forEach((pill) => {
+        pill.classList.toggle("active", pill.dataset.stopId === stop?.id);
+      });
+
+      if (stop) {
+        const firstImg = stop.photos.find((p) => !p.src.toLowerCase().endsWith(".mp4")) || stop.photos[0];
+        globeStopThumb.src = toThumbSrc(firstImg.src);
+        globeStopThumb.alt = stop.city;
+        globeStopCity.textContent = `${stop.city}, ${stop.country}`;
+        globeStopMeta.textContent = stop.dateRange;
+        globeStopCta.textContent = `Ver ${stop.photos.length} recuerdos →`;
+        globeStopCard.classList.remove("hidden");
+        landingPrompt.classList.add("hidden");
+      } else {
+        globeStopCard.classList.add("hidden");
+        landingPrompt.classList.remove("hidden");
+      }
+    }
+  });
+
+  globeExperience.init();
 }
 
 /* --- ARCHIVO FOTOGRÁFICO MOBILE-FIRST --- */
@@ -289,6 +336,7 @@ function hideAllViews() {
   scanGuide.classList.add("hidden");
   arBottomHint.classList.add("hidden");
   arExperience?.stop();
+  globeExperience?.pause();
   document.body.style.overflow = "";
 }
 
@@ -296,6 +344,7 @@ function showLanding() {
   hideAllViews();
   currentView = "landing";
   landingView.classList.remove("hidden");
+  requestAnimationFrame(() => globeExperience?.resume());
 }
 
 function showArchive() {
@@ -378,6 +427,7 @@ async function startAR(mode) {
 document.getElementById("btnStartAR").onclick = () => startAR("camera");
 document.getElementById("btnStartSimAR").onclick = () => startAR("preview");
 document.getElementById("btnOpenArchive").onclick = showArchive;
+document.getElementById("btnLandingLetter").onclick = () => letterModal.classList.remove("hidden");
 
 document.getElementById("btnArBack").onclick = showLanding;
 document.getElementById("btnArchiveBack").onclick = showLanding;
@@ -434,10 +484,10 @@ document.addEventListener("keydown", (e) => {
 });
 
 initTexts();
-startHeroRotation();
+initLandingGlobe();
 
-// Pre-cargar modelos 3D, miniaturas y target.mind en segundo plano sin bloquear la portada
-const scheduleWarmup = window.requestIdleCallback || ((cb) => setTimeout(cb, 650));
+// Pre-cargar target.mind y miniaturas en segundo plano sin bloquear el globo 3D
+const scheduleWarmup = window.requestIdleCallback || ((cb) => setTimeout(cb, 800));
 scheduleWarmup(() => {
   ARExperience.preloadAssets(JOURNEY_DATA);
 });

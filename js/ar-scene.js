@@ -1,10 +1,11 @@
 import * as THREE from "three";
-import { Diorama, preloadDiorama } from "./diorama.js";
-import { roomTint } from "./figures.js";
+import { Diorama, preloadDiorama } from "./diorama.js?v=14";
+import { roomTint } from "./figures.js?v=14";
+import { Camara, UNIDAD } from "./camara.js?v=14";
 
 /**
- * Motor del cuadro (Three.js + MindAR):
- * - Cámara: estabilizador anti-saltos de 3 capas (mediana + zona muerta + límite de velocidad), heredado de la v12
+ * Motor del cuadro (Three.js):
+ * - Cámara: MindAR encuentra el cuadro y un seguidor propio lo sigue imagen por imagen (camara.js, seguidor.js)
  * - Si se pierde el cuadro, la escena queda flotando y vuelve sola al reencontrarlo
  * - Mide la luz del papel real y tiñe el papel virtual para que no se note el borde
  * - Sin cámara: el cuadro colgado en la pared, con encuadre que acompaña la historia
@@ -34,19 +35,13 @@ export class ARExperience {
     this.hold = false; // hay algo abierto encima (foto, carta)
 
     this.isTrackingTarget = false;
-    this.poseInitialized = false;
-    this.isPinned = false;
-    this.floating = false;
-    this.refoundTimer = 0;
-    this.holdLostTimer = 0;
+    this.floating = false; // el cuadro salió de la vista: la escena queda frente a la cámara
+    this.mix = 1; // 1: pegada al cuadro, 0: flotando
+    this.lostTimer = 0; this.refoundTimer = 0;
     this.holdGraceSeconds = 1.3;
     this.everFound = false;
-
-    this.cvBuffer = [];
     const v = () => new THREE.Vector3();
-    this.filteredTargetPos = v(); this.filteredTargetQuat = new THREE.Quaternion(); this.filteredTargetScale = new THREE.Vector3(1, 1, 1);
-    this.smoothPos = v(); this.smoothQuat = new THREE.Quaternion(); this.smoothScale = new THREE.Vector3(1, 1, 1);
-    this._rawPos = v(); this._rawQuat = new THREE.Quaternion(); this._rawScale = new THREE.Vector3(1, 1, 1);
+    this.floatPos = v(); this.floatQuat = new THREE.Quaternion();
     this._goalPos = v(); this._goalQuat = new THREE.Quaternion(); this._goalEuler = new THREE.Euler(); this._focus = { x: 0, y: 0, w: 1.13, h: 0.88 };
 
     this.cam = { x: 0, y: 0, d: 2, yaw: 0, pitch: 0, init: false };
@@ -64,7 +59,7 @@ export class ARExperience {
   }
 
   async start(mode = "camera") {
-    if (this.renderer || this.mindarThree) this.stop();
+    if (this.renderer || this.eye) this.stop();
     const sid = ++this.sessionId;
     this.running = true;
     this.mode = mode;
@@ -103,51 +98,38 @@ export class ARExperience {
   }
 
   async _startCamera(sid) {
-    const { MindARThree } = await import("mind-ar-image-three");
-    if (sid !== this.sessionId) return;
-    this.mindarThree = new MindARThree({
-      container: this.container, imageTargetSrc: "./assets/target.mind",
-      uiLoading: "no", uiScanning: "no", uiError: "no", maxTrack: 1,
-      warmupTolerance: 6, missTolerance: 10, filterMinCF: 0.0008, filterBeta: 120
-    });
-    const { renderer, scene, camera } = this.mindarThree;
-    this.renderer = renderer; this.scene = scene; this.camera = camera;
+    this.container.innerHTML = "";
+    const eye = this.eye = new Camara(this.container);
+    const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.renderer = renderer;
     this._setQuality(0);
-
-    const anchor = this.mindarThree.addAnchor(0);
-    this.mindarAnchor = anchor;
+    renderer.setSize(w, h);
+    renderer.domElement.style.position = "absolute";
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(50, w / h, 10, 100000);
     this.rootGroup = new THREE.Group();
     this.rootGroup.visible = false;
-    scene.add(this.rootGroup);
-
+    this.rootGroup.scale.setScalar(UNIDAD);
+    this.scene.add(this.rootGroup);
     const ready = this._makeDiorama(sid, true).then((d) => { if (d) this.rootGroup?.add(d.group); return d; });
-
-    anchor.onTargetUpdate = () => { if (anchor.group.visible && !this.isPinned) this._ingestCvMeasurement(); };
-    anchor.onTargetFound = () => {
-      this.isTrackingTarget = true;
-      this.holdLostTimer = 0;
-      if (!this.poseInitialized) { this.cvBuffer = []; this._ingestCvMeasurement(true); }
-      if (this.rootGroup) this.rootGroup.visible = true;
-      if (!this.everFound) {
-        this.everFound = true;
-        ready.then((d) => { if (d && sid === this.sessionId) this.playing = true; });
-      }
-      this.onTargetFound?.();
-    };
-    anchor.onTargetLost = () => { this.isTrackingTarget = false; this.holdLostTimer = 0; this.onTargetLost?.(); };
-
-    await this.mindarThree.start();
+    ready.catch(() => {});
+    await eye.start();
     if (sid !== this.sessionId) return;
+    this.container.appendChild(renderer.domElement);
+    this.scene.background = eye.tex;
+    eye.fit(this.camera, w, h);
     await ready;
     if (sid !== this.sessionId) return;
     this.clock.start();
     renderer.setAnimationLoop(() => {
       const dt = Math.min(this.clock.getDelta(), 0.05);
-      this._updateCameraPoseStabilizer(dt);
+      eye.update(this.clock.elapsedTime);
+      this._place(dt);
       this._sampleRoomLight(dt);
       this._checkView(dt);
       this._advance(dt);
-      renderer.render(scene, camera);
+      renderer.render(this.scene, this.camera);
       this._watchPerf(dt);
     });
   }
@@ -234,204 +216,58 @@ export class ARExperience {
     if (done) d.seek(d.duration);
   }
 
-  _median3(a, b, c) {
-    return Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
-  }
-
-  _ingestCvMeasurement(snapImmediate = false) {
-    if (!this.mindarAnchor?.group) return;
-    this.mindarAnchor.group.matrix.decompose(this._rawPos, this._rawQuat, this._rawScale);
-
-    if (
-      !Number.isFinite(this._rawPos.x) ||
-      !Number.isFinite(this._rawPos.y) ||
-      !Number.isFinite(this._rawPos.z) ||
-      this._rawScale.x <= 1e-3 ||
-      this._rawPos.z >= -1
-    ) {
-      return;
-    }
-
-    this._rawQuat.normalize();
-
-    if (this.poseInitialized && !snapImmediate) {
-      if (this.filteredTargetQuat.dot(this._rawQuat) < 0) {
-        this._rawQuat.set(-this._rawQuat.x, -this._rawQuat.y, -this._rawQuat.z, -this._rawQuat.w);
-      }
-    }
-
-    this.cvBuffer.push({
-      pos: this._rawPos.clone(),
-      quat: this._rawQuat.clone(),
-      scale: this._rawScale.x
-    });
-    if (this.cvBuffer.length > 3) this.cvBuffer.shift();
-
-    if (snapImmediate || !this.poseInitialized || this.cvBuffer.length < 3) {
-      const latest = this.cvBuffer[this.cvBuffer.length - 1];
-      this.filteredTargetPos.copy(latest.pos);
-      this.filteredTargetQuat.copy(latest.quat);
-      this.filteredTargetScale.setScalar(latest.scale);
-
-      if (snapImmediate || !this.poseInitialized) {
-        this.smoothPos.copy(this.filteredTargetPos);
-        this.smoothQuat.copy(this.filteredTargetQuat);
-        this.smoothScale.copy(this.filteredTargetScale);
-        this.poseInitialized = true;
-        this._applySmoothToRoot();
-      }
-      return;
-    }
-
-    const [s0, s1, s2] = this.cvBuffer;
-    const mx = this._median3(s0.pos.x, s1.pos.x, s2.pos.x);
-    const my = this._median3(s0.pos.y, s1.pos.y, s2.pos.y);
-    const mz = this._median3(s0.pos.z, s1.pos.z, s2.pos.z);
-    const ms = this._median3(s0.scale, s1.scale, s2.scale);
-
-    const d0 = s0.quat.angleTo(s1.quat) + s0.quat.angleTo(s2.quat);
-    const d1 = s1.quat.angleTo(s0.quat) + s1.quat.angleTo(s2.quat);
-    const d2 = s2.quat.angleTo(s0.quat) + s2.quat.angleTo(s1.quat);
-    const bestQuat = d0 <= d1 && d0 <= d2 ? s0.quat : d1 <= d2 ? s1.quat : s2.quat;
-
-    this.filteredTargetPos.set(mx, my, mz);
-    this.filteredTargetQuat.copy(bestQuat);
-    if (this.smoothQuat.dot(this.filteredTargetQuat) < 0) {
-      this.filteredTargetQuat.set(
-        -this.filteredTargetQuat.x,
-        -this.filteredTargetQuat.y,
-        -this.filteredTargetQuat.z,
-        -this.filteredTargetQuat.w
-      );
-    }
-    this.filteredTargetScale.setScalar(ms);
-  }
-
-  _applySmoothToRoot() {
-    if (!this.rootGroup) return;
-    this.rootGroup.position.copy(this.smoothPos);
-    this.rootGroup.quaternion.copy(this.smoothQuat);
-    this.rootGroup.scale.copy(this.smoothScale);
-    this.rootGroup.updateMatrixWorld(true);
-  }
-
+  /* ---------- dónde va la escena ---------- */
   _setFloating(on) {
     if (this.floating === on) return;
     this.floating = on;
-    this.refoundTimer = 0;
-    this.holdLostTimer = 0;
+    this.refoundTimer = 0; this.lostTimer = 0;
     this.onFloating?.(on);
   }
 
-  isViewPinned() { return this.isPinned; }
-  setPinView(p) { this.isPinned = Boolean(p); if (!p && !this.isTrackingTarget) this._setFloating(true); }
+  _place(dt) {
+    const eye = this.eye, root = this.rootGroup, was = this.isTrackingTarget;
+    this.isTrackingTarget = eye.tracking;
+    if (eye.tracking && !was) {
+      if (!this.everFound) {
+        this.everFound = true; this.playing = true; root.visible = true;
+        this.mix = 1; eye.seg.shown = null; eye.seg.off = null;
+      }
+      this.onTargetFound?.();
+    } else if (was && !eye.tracking) this.onTargetLost?.();
+    if (!this.everFound) return;
+    if (this.floating) {
+      this.refoundTimer = eye.tracking ? this.refoundTimer + dt : 0;
+      if (this.refoundTimer > 0.3) this._setFloating(false);
+    } else {
+      this.lostTimer = eye.tracking ? 0 : this.lostTimer + dt;
+      // Si se pierde el cuadro, la historia no se corta: pasa a flotar frente a la cámara
+      if (this.lostTimer > this.holdGraceSeconds) { this.floatPos.copy(root.position); this.floatQuat.copy(root.quaternion); this._setFloating(true); this.mix = 0; }
+    }
+    if (this.floating) this._floatPose(dt);
+    // Vuelve del aire al papel deslizándose, nunca de golpe
+    this.mix = this.floating ? 0 : Math.min(1, this.mix + dt / 0.7);
+    const k = smooth(this.mix);
+    if (k >= 1) { root.position.copy(eye.pos); root.quaternion.copy(eye.quat); }
+    else { root.position.lerpVectors(this.floatPos, eye.pos, k); root.quaternion.slerpQuaternions(this.floatQuat, eye.quat, k); }
+    root.updateMatrixWorld(true);
+  }
 
-  _updatePinnedHologramPose(dt) {
-    if (!this.camera || !this.rootGroup) return;
-    const span = Math.max(100, this.smoothScale.x || 600);
+  _floatPose(dt) {
     const e = this.camera.projectionMatrix.elements;
     // Encuadre flotante: sigue al lugar que se está contando y siempre cabe en la pantalla
     const f = this.diorama?.focus(this._focus) || { x: 0, y: 0, w: 1.13, h: 0.88 };
-    const dist = Math.max((f.w * span * 0.5) * e[0], (f.h * span * 0.5) * e[5], span * 0.45);
-    this._goalPos.set(-f.x * span, -(f.y - 0.06 * (dist / span)) * span, -dist);
+    const dist = Math.max(f.w * 0.5 * e[0], f.h * 0.5 * e[5], 0.45) * UNIDAD;
+    this._goalPos.set(-f.x * UNIDAD, -(f.y - 0.06 * (dist / UNIDAD)) * UNIDAD, -dist);
     this._goalQuat.setFromEuler(this._goalEuler.set(-0.05, Math.sin(this.clock.elapsedTime * 0.35) * 0.10, 0));
     const alpha = 1 - Math.exp(-3.2 * Math.max(0.005, dt));
-    this.smoothPos.lerp(this._goalPos, alpha);
-    this.smoothQuat.slerp(this._goalQuat, alpha);
-    this.poseInitialized = true;
-    this._applySmoothToRoot();
-  }
-
-  _updateCameraPoseStabilizer(dt) {
-    if (this.mode !== "camera" || !this.rootGroup) return;
-
-    if (this.isPinned || this.floating) {
-      if (this.floating && !this.isPinned && this.isTrackingTarget) {
-        this.refoundTimer += dt;
-        if (this.refoundTimer > 0.45) this._setFloating(false);
-      } else {
-        this.refoundTimer = 0;
-      }
-      if (this.isPinned || this.floating) {
-        this._updatePinnedHologramPose(dt);
-        return;
-      }
-    }
-
-    if (!this.isTrackingTarget) {
-      if (this.rootGroup.visible) {
-        this.holdLostTimer += dt;
-        // Si se pierde el cuadro, la historia no se corta: queda flotando frente a la cámara
-        if (this.holdLostTimer >= this.holdGraceSeconds) this._setFloating(true);
-      }
-      return;
-    }
-
-    if (!this.poseInitialized) return;
-
-    const safeDt = Math.max(0.004, dt);
-    const span = Math.max(1, this.smoothScale.x);
-
-    const dx = this.filteredTargetPos.x - this.smoothPos.x;
-    const dy = this.filteredTargetPos.y - this.smoothPos.y;
-    const dz = this.filteredTargetPos.z - this.smoothPos.z;
-    const distXYNorm = Math.hypot(dx, dy) / span;
-    const distZNorm = Math.abs(dz) / span;
-    const angleDiff = this.smoothQuat.angleTo(this.filteredTargetQuat);
-
-    // Zona muerta magnética anti-vibración + limitador físico anti-saltos (slew-rate)
-    const inDeadzone = distXYNorm < 0.018 && distZNorm < 0.038 && angleDiff < 0.052;
-    const lambdaXY = inDeadzone
-      ? 0.9
-      : THREE.MathUtils.lerp(5.5, 22.0, THREE.MathUtils.clamp((distXYNorm - 0.018) / 0.12, 0, 1));
-    const lambdaZ = inDeadzone
-      ? 0.6
-      : THREE.MathUtils.lerp(3.2, 14.0, THREE.MathUtils.clamp((distZNorm - 0.038) / 0.20, 0, 1));
-    const lambdaRot = inDeadzone
-      ? 0.7
-      : THREE.MathUtils.lerp(3.5, 16.0, THREE.MathUtils.clamp((angleDiff - 0.052) / 0.25, 0, 1));
-
-    const alphaXY = 1 - Math.exp(-lambdaXY * safeDt);
-    const alphaZ = 1 - Math.exp(-lambdaZ * safeDt);
-    const alphaRot = 1 - Math.exp(-lambdaRot * safeDt);
-
-    const maxStepXY = 1.45 * span * safeDt;
-    const maxStepZ = 1.05 * span * safeDt;
-    const maxStepRot = 1.85 * safeDt;
-
-    let stepX = dx * alphaXY;
-    let stepY = dy * alphaXY;
-    const stepXYMag = Math.hypot(stepX, stepY);
-    if (stepXYMag > maxStepXY && stepXYMag > 1e-6) {
-      const k = maxStepXY / stepXYMag;
-      stepX *= k;
-      stepY *= k;
-    }
-
-    const stepZ = THREE.MathUtils.clamp(dz * alphaZ, -maxStepZ, maxStepZ);
-
-    this.smoothPos.x += stepX;
-    this.smoothPos.y += stepY;
-    this.smoothPos.z += stepZ;
-
-    if (angleDiff > 1e-5) {
-      const desiredRotStep = angleDiff * alphaRot;
-      const clampedT = Math.min(1, Math.min(desiredRotStep, maxStepRot) / angleDiff);
-      this.smoothQuat.slerp(this.filteredTargetQuat, clampedT);
-    }
-
-    const ds = this.filteredTargetScale.x - this.smoothScale.x;
-    const maxStepScale = 0.9 * span * safeDt;
-    const nextScale = this.smoothScale.x + THREE.MathUtils.clamp(ds * alphaZ, -maxStepScale, maxStepScale);
-    this.smoothScale.setScalar(Math.max(1, nextScale));
-
-    this._applySmoothToRoot();
+    this.floatPos.lerp(this._goalPos, alpha);
+    this.floatQuat.slerp(this._goalQuat, alpha);
   }
 
   /** Qué parte del cuadro cabe en la pantalla; avisa si lo que se cuenta quedó fuera */
   _checkView(dt) {
     const d = this.diorama;
-    if (!d?.pu || !this.poseInitialized || !this.rootGroup.visible) return;
+    if (!d?.pu || !this.everFound) return;
     const at = (x) => this._goalPos.set(x, 0.18, 0.2).applyMatrix4(this.rootGroup.matrixWorld).project(this.camera).x;
     const a = at(-0.1), b = (at(0.1) - a) / 0.2;
     if (!(b > 0.05)) { d.viewX = null; return; }
@@ -447,48 +283,29 @@ export class ARExperience {
   /** Lee el color del papel real en las cuatro esquinas y tiñe el papel virtual con esa misma luz */
   _sampleRoomLight(dt) {
     this._lightT = (this._lightT || 0) + dt;
-    if (this._lightT < 0.22 || !this.isTrackingTarget || this.isPinned || this.floating || !this.diorama?.pu) return;
+    const eye = this.eye;
+    if (this._lightT < 0.22 || !eye.measured || this.floating || !this.diorama?.pu) return;
     this._lightT = 0;
-    const video = this.mindarThree?.video;
-    if (!video || video.readyState < 2) return;
-    if (!this._lc) {
-      this._lc = document.createElement("canvas");
-      this._lc.width = 96; this._lc.height = 72;
-      this._lx = this._lc.getContext("2d", { willReadFrequently: true });
-      const c = () => new THREE.Color(1, 1, 1);
-      this._tints = [c(), c(), c(), c()];
-      this._tmpC = c();
-    }
-    const vr = video.getBoundingClientRect(), cr = this.container.getBoundingClientRect();
-    if (!vr.width) return;
-    try {
-      this._lx.drawImage(video, 0, 0, 96, 72);
-      const data = this._lx.getImageData(0, 0, 96, 72).data;
-      const pts = [[[-0.44, 0.32], [-0.3, 0.33]], [[0.44, 0.33], [0.3, 0.33]], [[-0.44, -0.32], [-0.3, -0.33]], [[0.2, -0.33], [0.3, -0.345]]];
-      const k = this._tintInit ? 0.22 : 1;
-      pts.forEach((pair, i) => {
-        let r = 0, g = 0, b = 0, n = 0;
-        pair.forEach(([x, y]) => {
-          this._goalPos.set(x, y, 0).applyMatrix4(this.rootGroup.matrixWorld).project(this.camera);
-          const sx = cr.left + (this._goalPos.x * 0.5 + 0.5) * cr.width, sy = cr.top + (-this._goalPos.y * 0.5 + 0.5) * cr.height;
-          const px = Math.floor(((sx - vr.left) / vr.width) * 96), py = Math.floor(((sy - vr.top) / vr.height) * 72);
-          if (px < 0 || py < 0 || px > 95 || py > 71) return;
-          const o = (py * 96 + px) * 4;
-          r += data[o]; g += data[o + 1]; b += data[o + 2]; n++;
-        });
-        if (!n) return;
-        const c = this._tmpC;
-        const lim = (v, p) => Math.min(1.12, Math.max(0.34, v / n / 255 / p));
-        c.r = lim(r, PAPER[0]); c.g = lim(g, PAPER[1]); c.b = lim(b, PAPER[2]);
-        this._tints[i].lerp(c, k);
-      });
-      this._tintInit = true;
-      const [a, b2, c2, d2] = this._tints;
-      this.diorama.setTint(a, b2, c2, d2);
-      const avg = (q) => (a[q] + b2[q] + c2[q] + d2[q]) / 4;
-      // Las figuras y fotos conservan más luz propia para que se lean bien
-      roomTint.value.setRGB(0.35 + 0.65 * avg("r"), 0.35 + 0.65 * avg("g"), 0.35 + 0.65 * avg("b"));
-    } catch { /* algunos navegadores bloquean la lectura: se sigue sin teñir */ }
+    if (!this._tints) { const c = () => new THREE.Color(1, 1, 1); this._tints = [c(), c(), c(), c()]; this._tmpC = c(); }
+    const { R, t } = eye.seg.pose, f = eye.seg.f;
+    const pts = [[[-0.44, 0.32], [-0.3, 0.33]], [[0.44, 0.33], [0.3, 0.33]], [[-0.44, -0.32], [-0.3, -0.33]], [[0.2, -0.33], [0.3, -0.345]]];
+    const k = this._tintInit ? 0.22 : 1, sum = [0, 0, 0];
+    pts.forEach((pair, i) => {
+      sum.fill(0); let n = 0;
+      for (const [x, y] of pair) {
+        const z = R[6] * x - R[7] * y + t[2];
+        if (eye.color(f * (R[0] * x - R[1] * y + t[0]) / z + eye.w / 2, f * (R[3] * x - R[4] * y + t[1]) / z + eye.h / 2, sum)) n++;
+      }
+      if (!n) return;
+      const lim = (v, p) => Math.min(1.12, Math.max(0.34, v / n / 255 / p));
+      this._tints[i].lerp(this._tmpC.setRGB(lim(sum[0], PAPER[0]), lim(sum[1], PAPER[1]), lim(sum[2], PAPER[2])), k);
+    });
+    this._tintInit = true;
+    const [a, b2, c2, d2] = this._tints;
+    this.diorama.setTint(a, b2, c2, d2);
+    const avg = (q) => (a[q] + b2[q] + c2[q] + d2[q]) / 4;
+    // Las figuras y fotos conservan más luz propia para que se lean bien
+    roomTint.value.setRGB(0.35 + 0.65 * avg("r"), 0.35 + 0.65 * avg("g"), 0.35 + 0.65 * avg("b"));
   }
 
   /* ---------- vista sin cámara ---------- */
@@ -565,25 +382,25 @@ export class ARExperience {
   }
 
   _handleResize() {
-    if (this.mode !== "preview" || !this.renderer || !this.camera) return;
+    if (!this.renderer || !this.camera) return;
     const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
+    this.renderer.setSize(w, h);
+    if (this.mode === "camera") { this.eye?.fit(this.camera, w, h); return; }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
   }
 
   stop() {
     this.sessionId += 1;
-    this.running = false; this.playing = false; this.isPinned = false; this.floating = false; this.everFound = false; this.hold = false;
+    this.running = false; this.playing = false; this.floating = false; this.everFound = false; this.hold = false;
     window.removeEventListener("resize", this._onResize);
     this.pointers.clear();
     this.renderer?.setAnimationLoop(null);
-    if (this.mindarThree) { try { this.mindarThree.stop(); } catch { /* aún no partía */ } }
+    this.eye?.stop();
     this.diorama?.dispose();
-    this.container.querySelectorAll("video").forEach((v) => { v.srcObject?.getTracks?.().forEach((t) => t.stop()); v.srcObject = null; });
     if (this.renderer) { this.renderer.dispose(); this.renderer.forceContextLoss(); }
     this.container.innerHTML = "";
-    this.mindarThree = this.mindarAnchor = this.renderer = this.scene = this.camera = this.rootGroup = this.diorama = null;
-    this.isTrackingTarget = false; this.poseInitialized = false; this.cvBuffer = []; this.holdLostTimer = 0; this._tintInit = false;
+    this.eye = this.renderer = this.scene = this.camera = this.rootGroup = this.diorama = null;
+    this.isTrackingTarget = false; this.mix = 1; this.lostTimer = 0; this._tintInit = false;
   }
 }

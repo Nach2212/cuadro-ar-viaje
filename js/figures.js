@@ -14,7 +14,7 @@ export function loadGeometry(name) {
   if (!cache.has(name)) {
     cache.set(
       name,
-      loader.loadAsync(`./models/${name}.glb?v=14`).then((gltf) => {
+      loader.loadAsync(`./models/${name}.glb?v=13`).then((gltf) => {
         let mesh = null;
         gltf.scene.updateMatrixWorld(true);
         gltf.scene.traverse((o) => { if (o.isMesh) mesh = o; });

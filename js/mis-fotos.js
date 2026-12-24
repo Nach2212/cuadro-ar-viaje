@@ -1,4 +1,4 @@
-import { DRIVE_ENDPOINT } from "./config.js?v=14";
+import { DRIVE_ENDPOINT } from "./config.js?v=13";
 
 /**
  * Fotos que agrega la mamá.

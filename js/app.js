@@ -1,8 +1,8 @@
-import { JOURNEY_DATA } from "./memories.js?v=14";
-import { ARExperience, preloadAR, hasWebGL } from "./ar-scene.js?v=14";
-import { GlobeExperience } from "./globe-scene.js?v=14";
-import { music } from "./audio.js?v=14";
-import { myPhotos, driveOn } from "./mis-fotos.js?v=14";
+import { JOURNEY_DATA } from "./memories.js?v=13";
+import { ARExperience, preloadAR, hasWebGL } from "./ar-scene.js?v=13";
+import { GlobeExperience } from "./globe-scene.js?v=13";
+import { music } from "./audio.js?v=13";
+import { myPhotos, driveOn } from "./mis-fotos.js?v=13";
 
 const $ = (id) => document.getElementById(id);
 const show = (el, on = true) => (typeof el === "string" ? $(el) : el).classList.toggle("hidden", !on);
@@ -135,7 +135,7 @@ function engine() {
       clearTimeout(scanTimer);
       if (!$("pScan").classList.contains("hidden")) { panel("pStory"); navigator.vibrate?.(40); }
     },
-    onFloating: (on) => toast(on ? (ar.finished ? "" : "Cuando quieras, apunta otra vez al cuadro. El viaje sigue aquí.") : ""),
+    onFloating: (on) => toast(on ? (ar.finished ? "" : "Descansa el brazo: el viaje sigue aquí.") : ""),
     onLook: (d) => toast(d ? `Mueve el celular hacia la ${d < 0 ? "izquierda" : "derecha"}, o aléjate un poco.` : "", 9000),
     onProgress: (i) => {
       const s = stops[Math.max(0, Math.min(4, i))];
@@ -434,13 +434,4 @@ try { history.replaceState({ d: 0 }, ""); } catch { /* sin historial */ }
 initLetter(); initLanding(); initAdd(); paintSound();
 myPhotos.load();
 (window.requestIdleCallback || ((f) => setTimeout(f, 700)))(() => { if (webgl) preloadAR(); import("mind-ar-image-three").catch(() => {}); });
-// ?medir: números del seguimiento, para revisar en un celular
-if (/[?&]medir/.test(location.search)) {
-  const o = document.createElement("div");
-  o.style.cssText = "position:fixed;left:8px;top:76px;z-index:99;font:12px/1.4 monospace;background:#0009;color:#fff;padding:6px 8px;border-radius:6px;white-space:pre;pointer-events:none";
-  document.body.appendChild(o);
-  let n = 0, t = performance.now();
-  const f = () => { n++; const e = ar?.eye; if (performance.now() - t > 600) { const r = e?.seg?.last; o.textContent = `${Math.round(n * 1000 / (performance.now() - t))} fps  ${e?.vw || 0}x${e?.vh || 0}\nmedir ${e?.ms?.toFixed(1) || "-"} ms  max ${e?.seg?.opt.max ?? "-"}\npuntos ${e?.measured ? `${r?.n}/${r?.seen}  error ${r?.rms.toFixed(2)}` : "buscando"}`; n = 0; t = performance.now(); } requestAnimationFrame(f); };
-  f();
-}
 window.__cuadro = { get ar() { return ar; }, music, myPhotos };

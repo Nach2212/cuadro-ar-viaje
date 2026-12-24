@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Figure } from "./figures.js?v=14";
+import { Figure } from "./figures.js";
 
 /**
  * Globo terráqueo 3D interactivo de portada (Three.js WebGL):

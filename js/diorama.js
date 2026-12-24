@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Figure, loadGeometry, roomTint } from "./figures.js?v=14";
+import { Figure, loadGeometry, roomTint } from "./figures.js";
 
 /**
  * El cuadro que despierta.
@@ -87,7 +87,7 @@ const PAPER_FRAG = /* glsl */ `
 
     vec3 tint = mix(mix(uBL, uBR, vUv.x), mix(uTL, uTR, vUv.x), vUv.y);
     vec2 e = min(vUv, 1.0 - vUv);
-    float a = uAlpha * mix(1.0, smoothstep(0.003, 0.016, min(e.x, e.y)), uFeather);
+    float a = uAlpha * mix(1.0, smoothstep(0.0, 0.035, min(e.x, e.y)), uFeather);
     gl_FragColor = vec4(col * tint, a);
   }`;
 

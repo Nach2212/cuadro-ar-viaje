@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { loadCachedGlbTemplate } from "./ar-scene.js?v=12";
+import { Figure } from "./figures.js";
 
 /**
  * Globo terráqueo 3D interactivo de portada (Three.js WebGL):
- * - Cartografía editorial en tinta y acuarela (globe-map.png) sobre papel algodón (#F4F2ED)
+ * - Cartografía editorial en tinta y acuarela (globo.jpg) sobre papel algodón (#F4F2ED)
  * - Los 5 monumentos 3D reales brotando radialmente desde sus coordenadas geográficas exactas
  * - Arcos ortodrómicos (Great-Circle) intercontinentales con el avión 3D cruzando el Pacífico
  * - Rotación táctil con inercia suave, toque sobre países y pausa total de GPU al entrar al AR
@@ -201,9 +201,9 @@ export class GlobeExperience {
   }
 
   _addLights(scene) {
-    scene.add(new THREE.HemisphereLight(0xfffcf5, 0x8f887b, 1.45));
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xe6ddd0, 2.3));
 
-    const sun = new THREE.DirectionalLight(0xfff7e8, 1.15);
+    const sun = new THREE.DirectionalLight(0xfff7e8, 0.85);
     sun.position.set(2.2, 2.4, 3.2);
     scene.add(sun);
 
@@ -214,18 +214,14 @@ export class GlobeExperience {
 
   _buildPlanet(yawGroup, scene) {
     const loader = new THREE.TextureLoader();
-    const mapTex = loader.load("./assets/globe-map.png", (tex) => {
+    const mapTex = loader.load("./assets/globo.jpg", (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(4, this.renderer?.capabilities?.getMaxAnisotropy?.() || 4);
     });
 
     const earth = new THREE.Mesh(
       new THREE.SphereGeometry(this.radius, 64, 48),
-      new THREE.MeshStandardMaterial({
-        map: mapTex,
-        roughness: 0.92,
-        metalness: 0.01
-      })
+      new THREE.MeshLambertMaterial({ map: mapTex })
     );
     this.earthMesh = earth;
     yawGroup.add(earth);
@@ -293,7 +289,7 @@ export class GlobeExperience {
       const frame = this._createSurfaceFrame(stop.lat, stop.lon, 0.003);
 
       const discMat = new THREE.MeshStandardMaterial({
-        color: 0x24221f,
+        color: 0xa84a3a,
         roughness: 0.5,
         metalness: 0.25
       });
@@ -320,10 +316,11 @@ export class GlobeExperience {
       this.clickableMeshes.push(hit);
 
       const modelMount = new THREE.Group();
-      modelMount.position.y = 0.008;
+      modelMount.position.y = 0.014;
       // Inclinar 58° hacia el norte local para que la fachada frontal (+Z) de cada monumento mire al espectador en 3/4
       modelMount.rotation.x = -1.02;
 
+      disc.scale.setScalar(0.55);
       frame.add(disc, ring, hit, modelMount);
       yawGroup.add(frame);
 
@@ -374,149 +371,41 @@ export class GlobeExperience {
     yawGroup.add(contrail);
   }
 
-  _normalizeModel(sceneObj, targetSize) {
-    sceneObj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(sceneObj);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-
-    const maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const scale = targetSize / maxDim;
-
-    const wrapper = new THREE.Group();
-    sceneObj.scale.setScalar(scale);
-    sceneObj.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-    wrapper.add(sceneObj);
-    return wrapper;
-  }
-
-  _buildMiniCristo() {
-    const cristo = new THREE.Group();
-    const graniteMat = new THREE.MeshStandardMaterial({ color: 0x5c5852, roughness: 0.78 });
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.55 });
-
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.026, 8), graniteMat);
-    base.position.y = 0.013;
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.014, 0.078, 10), stoneMat);
-    torso.scale.set(1, 1, 0.7);
-    torso.position.y = 0.065;
-    const arms = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.012, 0.009), stoneMat);
-    arms.position.set(0, 0.094, 0);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.010, 10, 10), stoneMat);
-    head.position.set(0, 0.112, 0.002);
-
-    cristo.add(base, torso, arms, head);
-    return cristo;
-  }
-
-  _buildMiniHollywood() {
-    const g = new THREE.Group();
-    const cv = document.createElement("canvas");
-    cv.width = 512;
-    cv.height = 112;
-    const ctx = cv.getContext("2d");
-    ctx.fillStyle = "rgba(25, 24, 22, 0.88)";
-    ctx.fillRect(0, 0, 512, 112);
-    ctx.strokeStyle = "#C8A464";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 508, 108);
-    ctx.fillStyle = "#FAF8F3";
-    ctx.font = "900 62px 'Plus Jakarta Sans', 'Arial Black', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("HOLLYWOOD", 256, 58);
-
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.16, 0.036),
-      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
-    );
-    sign.position.set(-0.01, 0.078, 0);
-    g.add(sign);
-    return g;
-  }
-
+  /** Las mismas figuras del cuadro, paradas en su lugar del mundo */
   async _loadGlobeModels() {
+    const put = (stopId, name, scale, x = 0, y = 0, z = 0) => {
+      const f = new Figure(name, { outline: 0.0013 });
+      f.scale.setScalar(scale);
+      f.position.set(x, y, z);
+      this.stopPins.get(stopId)?.modelMount.add(f);
+      return f.ready;
+    };
+    const plane = new Figure("avion", { outline: 0.0015 });
+    plane.scale.setScalar(1.7);
+    plane.rotation.y = -Math.PI / 2;
+    const holder = new THREE.Group();
+    holder.add(plane);
     try {
-      const [toucanT, coffeeT, mexicoT, camT, toriiT, shibaT, rioT, planeT] = await Promise.all([
-        loadCachedGlbTemplate("./models/bogota_toucan.glb"),
-        loadCachedGlbTemplate("./models/bogota_coffee.glb"),
-        loadCachedGlbTemplate("./models/mexico.glb"),
-        loadCachedGlbTemplate("./models/hollywood_camera.glb"),
-        loadCachedGlbTemplate("./models/tokio_torii.glb"),
-        loadCachedGlbTemplate("./models/tokio_shiba.glb"),
-        loadCachedGlbTemplate("./models/rio.glb"),
-        loadCachedGlbTemplate("./models/airplane.glb")
+      await Promise.all([
+        put("bogota", "tucan", 2.3, -0.03, 0.05, 0.02), put("bogota", "cafe", 2.0, 0.1, 0.02, 0.05),
+        put("mexico", "piramide", 1.25, 0, 0, 0.02),
+        put("hollywood", "hollywood", 1.75, -0.03, 0.0, 0.02), put("hollywood", "palmera", 2.0, 0.1, 0.0, 0.05),
+        put("tokio", "torii", 2.2, 0, 0, 0.02), put("tokio", "shiba", 1.9, 0.15, 0, 0.05),
+        put("rio", "rio", 1.25, 0, 0.0, 0.02),
+        plane.ready
       ]);
-
-      // 1. Bogotá
-      const bogMount = this.stopPins.get("bogota")?.modelMount;
-      if (bogMount) {
-        const mToucan = this._normalizeModel(toucanT.clone(true), 0.17);
-        mToucan.position.set(-0.012, 0, 0);
-        mToucan.rotation.y = 0.4;
-        const mCoffee = this._normalizeModel(coffeeT.clone(true), 0.08);
-        mCoffee.position.set(0.036, 0, 0.012);
-        bogMount.add(mToucan, mCoffee);
-      }
-
-      // 2. México
-      const mexMount = this.stopPins.get("mexico")?.modelMount;
-      if (mexMount) {
-        const mMex = this._normalizeModel(mexicoT.clone(true), 0.19);
-        mMex.rotation.y = 0.3;
-        mexMount.add(mMex);
-      }
-
-      // 3. Los Ángeles (Hollywood)
-      const laMount = this.stopPins.get("hollywood")?.modelMount;
-      if (laMount) {
-        const mCam = this._normalizeModel(camT.clone(true), 0.082);
-        mCam.rotation.y = -0.45;
-        laMount.add(mCam, this._buildMiniHollywood());
-      }
-
-      // 4. Tokio
-      const tokMount = this.stopPins.get("tokio")?.modelMount;
-      if (tokMount) {
-        const mTorii = this._normalizeModel(toriiT.clone(true), 0.21);
-        const mShiba = this._normalizeModel(shibaT.clone(true), 0.092);
-        mShiba.position.set(0.055, 0, 0.014);
-        mShiba.rotation.y = -0.35;
-        tokMount.add(mTorii, mShiba);
-      }
-
-      // 5. Río de Janeiro + Cristo Redentor
-      const rioMount = this.stopPins.get("rio")?.modelMount;
-      if (rioMount) {
-        const mRio = this._normalizeModel(rioT.clone(true), 0.22);
-        mRio.scale.y = 1.45;
-        mRio.rotation.y = Math.PI - 0.25;
-        const mCristo = this._buildMiniCristo();
-        mCristo.position.set(0.042, 0.038, 0);
-        rioMount.add(mRio, mCristo);
-      }
-
-      // 6. Avión 3D orbitando la ruta real alrededor del mundo
-      const mPlane = this._normalizeModel(planeT.clone(true), 0.135);
-      mPlane.rotation.y = -Math.PI / 2;
-      const planeHolder = new THREE.Group();
-      planeHolder.add(mPlane);
-      this.yawGroup.add(planeHolder);
-      this.airplane = planeHolder;
+      this.yawGroup.add(holder);
+      this.airplane = holder;
     } catch (err) {
-      console.error("Error cargando monumentos del globo 3D:", err);
+      console.warn("Figuras del globo no disponibles:", err);
     }
   }
 
   _updatePinHighlights() {
     this.stopPins.forEach((pin, id) => {
       const isSelected = id === this.activeStopId;
-      pin.discMat.color.setHex(isSelected ? 0xa84a3a : 0x24221f);
-      pin.frame.scale.setScalar(isSelected ? 1.16 : 1.0);
+      pin.discMat.color.setHex(0xa84a3a);
+      pin.frame.scale.setScalar(isSelected ? 1.22 : 1.0);
     });
   }
 

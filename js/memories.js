@@ -23,16 +23,19 @@ export const JOURNEY_DATA = {
       photos: [
         {
           src: "./photos/bogota/fav.jpg",
+          aspect: 1.776,
           caption: "",
           date: "15 feb 2024"
         },
         {
           src: "./photos/bogota/20240215_145907.jpg",
+          aspect: 0.564,
           caption: "",
           date: "15 feb 2024"
         },
         {
           src: "./photos/bogota/20240215_170453.jpg",
+          aspect: 1.776,
           caption: "",
           date: "15 feb 2024"
         }
@@ -53,16 +56,21 @@ export const JOURNEY_DATA = {
       photos: [
         {
           src: "./photos/mexico/fav.jpg",
+          aspect: 1.776,
           caption: "",
           date: "16 feb 2024"
         },
         {
           src: "./photos/mexico/20240216_123509.jpg",
+          aspect: 1.778,
           caption: "",
           date: "16 feb 2024"
         },
         {
           src: "./photos/mexico/20240216_142108.mp4",
+          aspect: 0.462,
+          poster: "./photos/thumbs/mexico/20240216_142108.jpg",
+          clip: "./photos/clips/20240216_142108.mp4",
           type: "video",
           caption: "",
           date: "16 feb 2024"
@@ -84,16 +92,19 @@ export const JOURNEY_DATA = {
       photos: [
         {
           src: "./photos/hollywood/fav.jpg",
+          aspect: 0.564,
           caption: "",
           date: "18 feb 2024"
         },
         {
           src: "./photos/hollywood/20240218_164154.jpg",
+          aspect: 0.564,
           caption: "",
           date: "18 feb 2024"
         },
         {
           src: "./photos/hollywood/20240218_165436.jpg",
+          aspect: 0.564,
           caption: "",
           date: "18 feb 2024"
         }
@@ -114,26 +125,31 @@ export const JOURNEY_DATA = {
       photos: [
         {
           src: "./photos/tokio/fav.jpg",
+          aspect: 1.333,
           caption: "",
           date: "Feb 2024"
         },
         {
           src: "./photos/tokio/20240220_182843.jpg",
+          aspect: 1.778,
           caption: "",
           date: "20 feb 2024"
         },
         {
           src: "./photos/tokio/20240228_155408.jpg",
+          aspect: 1.776,
           caption: "",
           date: "28 feb 2024"
         },
         {
           src: "./photos/tokio/IMG_5759.jpg",
+          aspect: 0.750,
           caption: "",
           date: "Feb 2024"
         },
         {
           src: "./photos/tokio/IMG_6063.jpg",
+          aspect: 0.750,
           caption: "",
           date: "Feb 2024"
         }
@@ -154,16 +170,21 @@ export const JOURNEY_DATA = {
       photos: [
         {
           src: "./photos/rio/fav.jpg",
+          aspect: 0.563,
           caption: "",
           date: "3 mar 2024"
         },
         {
           src: "./photos/rio/20240303_120220.jpg",
+          aspect: 0.563,
           caption: "",
           date: "3 mar 2024"
         },
         {
           src: "./photos/rio/20240303_120246.mp4",
+          aspect: 0.462,
+          poster: "./photos/thumbs/rio/20240303_120246.jpg",
+          clip: "./photos/clips/20240303_120246.mp4",
           type: "video",
           caption: "",
           date: "3 mar 2024"
@@ -185,6 +206,8 @@ export const JOURNEY_DATA = {
       "Cada vez que acerques tu celular a la esquina del cuadro vas a poder volver a mirar nuestras fotos y recuerdos juntos, desde Bogotá y México hasta Tokio y Río.",
       "Gracias por todo lo que haces siempre por mí y por haber compartido este tremendo viaje conmigo. ¡Feliz Navidad!"
     ],
-    signature: "Te quiero mucho"
+    signature: "Te quiero mucho",
+    // Tu voz leyendo la carta: guarda el audio en web/audio/ y escribe aquí "./audio/dedicatoria.mp3"
+    voice: ""
   }
 };

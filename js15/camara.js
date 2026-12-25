@@ -53,13 +53,8 @@ export class Camara {
 
   async _open() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("sin cámara");
-    const base = { facingMode: { ideal: "environment" } };
-    let s;
-    try { s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }); }
-    catch (e) {
-      if (!/Overconstrained|NotReadable|Abort/i.test(e?.name || "")) throw e;
-      s = await navigator.mediaDevices.getUserMedia({ audio: false, video: base });
-    }
+    // Sin pedir tamaño: algunos celulares deforman la imagen cuando se les exige uno
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "environment" } });
     if (!this.alive) { s.getTracks().forEach((t) => t.stop()); return; }
     const v = this.video;
     v.srcObject = s; this.track = s.getVideoTracks()[0];
@@ -118,13 +113,13 @@ export class Camara {
     return true;
   }
 
-  /** La imagen que se mide y la que se muestra tienen que ser la misma: el video puede avanzar entre una y otra */
+  /**
+   * La imagen que se mide y la que se muestra se copian seguidas, siempre desde el <video>.
+   * Nada de VideoFrame: en varios celulares entrega la imagen sin girar y la cámara se ve estirada.
+   */
   _capture(v) {
-    let f = null;
-    if (this.canFreeze !== false && window.VideoFrame) try { f = new VideoFrame(v); this.canFreeze = true; } catch { this.canFreeze = false; }
-    const src = f || v;
-    try { this.fx.drawImage(src, 0, 0, this.vw, this.vh); this.gx.drawImage(src, 0, 0, this.w, this.h); }
-    finally { f?.close(); }
+    this.fx.drawImage(v, 0, 0, this.vw, this.vh);
+    this.gx.drawImage(v, 0, 0, this.w, this.h);
     this.tex.needsUpdate = true;
   }
 

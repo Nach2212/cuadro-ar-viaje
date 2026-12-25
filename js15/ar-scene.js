@@ -124,6 +124,8 @@ export class ARExperience {
     this.clock.start();
     renderer.setAnimationLoop(() => {
       const dt = Math.min(this.clock.getDelta(), 0.05);
+      const cw = this.container.clientWidth, ch = this.container.clientHeight;
+      if (cw && ch && (cw !== eye.view.cw || ch !== eye.view.ch)) this._handleResize(); // barra del navegador, giro, etc.
       eye.update(this.clock.elapsedTime);
       this._place(dt);
       this._sampleRoomLight(dt);
